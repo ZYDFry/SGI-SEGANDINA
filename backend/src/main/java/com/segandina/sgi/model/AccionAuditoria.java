@@ -16,6 +16,8 @@ public enum AccionAuditoria {
 	CAMBIAR_CONTRASENA("Cambiar contraseña propia"),
 	RESTABLECER_CONTRASENA("Restablecer contraseña"),
 	REASIGNAR_ZONA("Reasignar zona de vigilante"),
+	ASIGNAR_TEMPORAL("Asignar cobertura temporal"),
+	CANCELAR_ASIGNACION_TEMPORAL("Cancelar cobertura temporal"),
 	REGISTRAR_INCIDENCIA("Registrar incidencia"),
 	EDITAR_INCIDENCIA("Corregir incidencia"),
 	CAMBIAR_ESTADO_INCIDENCIA("Cambiar estado de incidencia"),

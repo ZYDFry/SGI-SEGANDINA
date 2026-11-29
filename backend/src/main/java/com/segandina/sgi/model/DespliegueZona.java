@@ -8,7 +8,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /**
- * Vigilantes activos de una zona activa (RF-07). Mapea la vista {@code v_despliegue_por_zona}, que es de solo
+ * Vigilantes activos de una zona activa, contados en su zona efectiva (RF-07): quien cubre otra zona con una
+ * cobertura temporal vigente cuenta en la cubierta y no en su base. Mapea la vista {@code v_despliegue_por_zona}, que es de solo
  * lectura: no tiene setters y Hibernate nunca escribe en ella ({@link Immutable}).
  */
 @Entity
@@ -26,6 +27,10 @@ public class DespliegueZona {
 	@Column(name = "vigilantes_activos")
 	private Long vigilantesActivos;
 
+	/** Cuántos de los vigilantes activos están en la zona por una cobertura temporal. */
+	@Column(name = "vigilantes_en_cobertura")
+	private Long vigilantesEnCobertura;
+
 	/** Constructor requerido por JPA. */
 	protected DespliegueZona() {
 	}
@@ -35,12 +40,14 @@ public class DespliegueZona {
 	 *
 	 * @param idZona            id de la zona
 	 * @param nombreZona        nombre de la zona
-	 * @param vigilantesActivos vigilantes activos asignados
+	 * @param vigilantesActivos     vigilantes activos en la zona (por base o por cobertura)
+	 * @param vigilantesEnCobertura de ellos, los que están por una cobertura temporal
 	 */
-	public DespliegueZona(Integer idZona, String nombreZona, Long vigilantesActivos) {
+	public DespliegueZona(Integer idZona, String nombreZona, Long vigilantesActivos, Long vigilantesEnCobertura) {
 		this.idZona = idZona;
 		this.nombreZona = nombreZona;
 		this.vigilantesActivos = vigilantesActivos;
+		this.vigilantesEnCobertura = vigilantesEnCobertura;
 	}
 
 	public Integer getIdZona() {
@@ -53,6 +60,10 @@ public class DespliegueZona {
 
 	public Long getVigilantesActivos() {
 		return vigilantesActivos;
+	}
+
+	public Long getVigilantesEnCobertura() {
+		return vigilantesEnCobertura;
 	}
 
 	@Override

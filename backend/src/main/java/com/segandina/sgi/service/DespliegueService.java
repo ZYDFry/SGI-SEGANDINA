@@ -23,9 +23,9 @@ public interface DespliegueService {
 	/**
 	 * Lista los usuarios con rol Vigilante, ordenados por apellidos y nombres.
 	 *
-	 * @param idZona solo los asignados a esa zona; {@code null}, de todas
+	 * @param idZona solo los que tienen esa zona como base; {@code null}, de todas
 	 * @param activo {@code true} activos, {@code false} dados de baja; {@code null}, todos
-	 * @return los vigilantes con su zona
+	 * @return los vigilantes con su zona base y su cobertura temporal vigente, si tienen
 	 */
 	List<VigilanteZonaResponse> listarVigilantes(Integer idZona, Boolean activo);
 

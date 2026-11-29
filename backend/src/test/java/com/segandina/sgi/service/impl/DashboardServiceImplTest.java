@@ -197,8 +197,8 @@ class DashboardServiceImplTest {
 	@Test
 	void cargaPorZonaCalculaIncidenciasPorVigilanteYOrdenaPorCarga() {
 		when(despliegueZonaDao.findAll(any(Sort.class))).thenReturn(List.of(
-				new DespliegueZona(2, "Almacén Callao", 0L), new DespliegueZona(1, "Sede Miraflores", 2L),
-				new DespliegueZona(4, "Planta Ate", 4L), new DespliegueZona(5, "Oficina Surco", 0L)));
+				new DespliegueZona(2, "Almacén Callao", 0L, 0L), new DespliegueZona(1, "Sede Miraflores", 2L, 1L),
+				new DespliegueZona(4, "Planta Ate", 4L, 0L), new DespliegueZona(5, "Oficina Surco", 0L, 0L)));
 		// La zona 3 está inactiva (no está en la vista) pero tiene incidencias en el rango
 		when(incidenciaDao.contarPorZona(any(), any())).thenReturn(List.of(
 				new ConteoAgrupado(1L, "Sede Miraflores", 7), new ConteoAgrupado(2L, "Almacén Callao", 5),
@@ -207,22 +207,22 @@ class DashboardServiceImplTest {
 		List<CargaZonaResponse> carga = dashboardService.cargaPorZona(filtro(Periodo.ULTIMOS_7_DIAS));
 
 		assertEquals(List.of(
-				new CargaZonaResponse(2, "Almacén Callao", 5, 0, null),
-				new CargaZonaResponse(3, "Zona Antigua", 2, 0, null),
-				new CargaZonaResponse(1, "Sede Miraflores", 7, 2, 3.5),
-				new CargaZonaResponse(4, "Planta Ate", 2, 4, 0.5),
-				new CargaZonaResponse(5, "Oficina Surco", 0, 0, null)), carga);
+				new CargaZonaResponse(2, "Almacén Callao", 5, 0, null, 0),
+				new CargaZonaResponse(3, "Zona Antigua", 2, 0, null, 0),
+				new CargaZonaResponse(1, "Sede Miraflores", 7, 2, 3.5, 1),
+				new CargaZonaResponse(4, "Planta Ate", 2, 4, 0.5, 0),
+				new CargaZonaResponse(5, "Oficina Surco", 0, 0, null, 0)), carga);
 	}
 
 	@Test
 	void cargaPorZonaConZonaFiltradaDevuelveSoloEsaZona() {
 		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.HOY, null, null, 1, null, null, null);
 		when(despliegueZonaDao.findAll(any(Sort.class))).thenReturn(List.of(
-				new DespliegueZona(2, "Almacén Callao", 1L), new DespliegueZona(1, "Sede Miraflores", 3L)));
+				new DespliegueZona(2, "Almacén Callao", 1L, 0L), new DespliegueZona(1, "Sede Miraflores", 3L, 0L)));
 		when(incidenciaDao.contarPorZona(any(), eq(filtro))).thenReturn(List.of(
 				new ConteoAgrupado(1L, "Sede Miraflores", 1)));
 
-		assertEquals(List.of(new CargaZonaResponse(1, "Sede Miraflores", 1, 3, 0.33)),
+		assertEquals(List.of(new CargaZonaResponse(1, "Sede Miraflores", 1, 3, 0.33, 0)),
 				dashboardService.cargaPorZona(filtro));
 	}
 
@@ -240,10 +240,10 @@ class DashboardServiceImplTest {
 	@Test
 	void despliegueMapeaLaVista() {
 		when(despliegueZonaDao.findAll(any(Sort.class))).thenReturn(List.of(
-				new DespliegueZona(2, "Almacén Callao", 0L), new DespliegueZona(1, "Sede Miraflores", 3L)));
+				new DespliegueZona(2, "Almacén Callao", 0L, 0L), new DespliegueZona(1, "Sede Miraflores", 3L, 0L)));
 
-		assertEquals(List.of(new DespliegueZonaResponse(2, "Almacén Callao", 0),
-				new DespliegueZonaResponse(1, "Sede Miraflores", 3)), dashboardService.despliegue());
+		assertEquals(List.of(new DespliegueZonaResponse(2, "Almacén Callao", 0, 0),
+				new DespliegueZonaResponse(1, "Sede Miraflores", 3, 0)), dashboardService.despliegue());
 	}
 
 	private Agrupacion agrupacionUsada(String desde, String hasta) {

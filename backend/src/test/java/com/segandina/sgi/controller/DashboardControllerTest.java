@@ -119,7 +119,7 @@ class DashboardControllerTest {
 
 	@Test
 	void despliegueResponde200() throws Exception {
-		when(dashboardService.despliegue()).thenReturn(List.of(new DespliegueZonaResponse(1, "Sede Miraflores", 3)));
+		when(dashboardService.despliegue()).thenReturn(List.of(new DespliegueZonaResponse(1, "Sede Miraflores", 3, 1)));
 
 		mockMvc.perform(get("/api/dashboard/despliegue").header("Authorization", bearer("Supervisor")))
 				.andExpect(status().isOk())
@@ -246,7 +246,7 @@ class DashboardControllerTest {
 	void cargaPorZonaPasaLosFiltrosYDevuelveLaRelacion() throws Exception {
 		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.ULTIMOS_7_DIAS, null, null, null, null, (short) 2, null);
 		when(dashboardService.cargaPorZona(filtro)).thenReturn(List.of(
-				CargaZonaResponse.de(2, "Almacén Callao", 5, 0), CargaZonaResponse.de(1, "Sede Miraflores", 7, 2)));
+				CargaZonaResponse.de(2, "Almacén Callao", 5, 0, 0), CargaZonaResponse.de(1, "Sede Miraflores", 7, 2, 1)));
 
 		mockMvc.perform(get("/api/dashboard/carga-por-zona").param("periodo", "ULTIMOS_7_DIAS")
 				.param("idTipoEvento", "2").header("Authorization", bearer("Supervisor")))
@@ -274,7 +274,7 @@ class DashboardControllerTest {
 		when(despliegueService.obtenerZona(1)).thenReturn(new ZonaResponse(1, "Sede Miraflores", "Lima", "Lima",
 				"Miraflores", null, null, true));
 		when(despliegueService.listarVigilantes(1, null)).thenReturn(List.of(
-				new VigilanteZonaResponse(50L, "Luis", "Rojas", null, 1, "Sede Miraflores", true)));
+				new VigilanteZonaResponse(50L, "Luis", "Rojas", null, 1, "Sede Miraflores", true, null)));
 
 		mockMvc.perform(get("/api/dashboard/zonas/1").header("Authorization", bearer("Supervisor")))
 				.andExpect(status().isOk())

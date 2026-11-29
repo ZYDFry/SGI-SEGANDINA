@@ -42,6 +42,10 @@ public interface IncidenciaService {
 	/** Rechazo cuando un Vigilante envía una zona distinta de la suya. */
 	String SOLO_ZONA_ASIGNADA = "Solo puede registrar incidencias en su zona asignada";
 
+	/** Rechazo cuando un Vigilante con cobertura temporal vigente envía una zona distinta de la cubierta (RF-07). */
+	String SOLO_ZONA_CUBIERTA =
+			"Mientras dure su cobertura temporal solo puede registrar incidencias en la zona asignada temporalmente";
+
 	/** Rechazo cuando un Vigilante intenta mover su incidencia a otra zona al corregirla. */
 	String ZONA_NO_EDITABLE = "El Vigilante no puede cambiar la zona de la incidencia";
 

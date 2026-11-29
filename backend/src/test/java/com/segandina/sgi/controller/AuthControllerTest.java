@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +25,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.segandina.sgi.config.JwtProperties;
 import com.segandina.sgi.config.SecurityConfig;
 import com.segandina.sgi.dto.response.LoginResponse;
+import com.segandina.sgi.dto.response.CoberturaResponse;
 import com.segandina.sgi.dto.response.UsuarioResumenResponse;
 import com.segandina.sgi.exception.CredencialesInvalidasException;
 import com.segandina.sgi.model.Rol;
@@ -57,7 +59,7 @@ class AuthControllerTest {
 	@Test
 	void loginCorrectoResponde200ConTokenYSinContrasena() throws Exception {
 		UsuarioResumenResponse resumen = new UsuarioResumenResponse(1L, "12345678", "Ana", "Torres", null,
-				"Administrador", null, true);
+				"Administrador", null, true, null);
 		when(authService.login(any())).thenReturn(
 				LoginResponse.bearer("token-jwt", Instant.parse("2026-10-24T20:00:00Z"), resumen));
 
@@ -109,12 +111,28 @@ class AuthControllerTest {
 	@Test
 	void tokenValidoPermiteConsultarUsuarioActual() throws Exception {
 		when(authService.usuarioActual(5L)).thenReturn(
-				new UsuarioResumenResponse(5L, "12345678", "Luis", "Rojas", null, "Vigilante", 2, false));
+				new UsuarioResumenResponse(5L, "12345678", "Luis", "Rojas", null, "Vigilante", 2, false, null));
 
 		mockMvc.perform(get("/api/auth/yo").header("Authorization", "Bearer " + token("Vigilante")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.idUsuario").value(5))
-				.andExpect(jsonPath("$.rol").value("Vigilante"));
+				.andExpect(jsonPath("$.rol").value("Vigilante"))
+				.andExpect(jsonPath("$.cobertura").isEmpty());
+	}
+
+	// CP-150: el Vigilante en cobertura ve la zona cubierta y hasta cuándo; su zona base no cambia
+	@Test
+	void usuarioActualEnCoberturaMuestraLaZonaCubierta() throws Exception {
+		when(authService.usuarioActual(5L)).thenReturn(new UsuarioResumenResponse(5L, "12345678", "Luis", "Rojas", null,
+				"Vigilante", 2, false, new CoberturaResponse(9L, 4, "Almacén Callao",
+						OffsetDateTime.parse("2026-10-25T07:00:00-05:00"))));
+
+		mockMvc.perform(get("/api/auth/yo").header("Authorization", "Bearer " + token("Vigilante")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.idZona").value(2))
+				.andExpect(jsonPath("$.cobertura.idZona").value(4))
+				.andExpect(jsonPath("$.cobertura.nombreZona").value("Almacén Callao"))
+				.andExpect(jsonPath("$.cobertura.hasta").exists());
 	}
 
 	@Test
@@ -127,7 +145,7 @@ class AuthControllerTest {
 	@Test
 	void tokenConCambioPendientePuedeConsultarUsuarioActual() throws Exception {
 		when(authService.usuarioActual(5L)).thenReturn(
-				new UsuarioResumenResponse(5L, "12345678", "Luis", "Rojas", null, "Vigilante", 2, true));
+				new UsuarioResumenResponse(5L, "12345678", "Luis", "Rojas", null, "Vigilante", 2, true, null));
 
 		mockMvc.perform(get("/api/auth/yo").header("Authorization", "Bearer " + token("Vigilante", true)))
 				.andExpect(status().isOk())

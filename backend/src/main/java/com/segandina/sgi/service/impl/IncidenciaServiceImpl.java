@@ -50,6 +50,7 @@ import com.segandina.sgi.model.ResultadoResolucion;
 import com.segandina.sgi.model.TipoEvento;
 import com.segandina.sgi.model.Usuario;
 import com.segandina.sgi.model.Zona;
+import com.segandina.sgi.service.AsignacionTemporalService;
 import com.segandina.sgi.service.AuditoriaService;
 import com.segandina.sgi.service.IncidenciaService;
 import com.segandina.sgi.service.UsuarioService;
@@ -64,12 +65,14 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 	private final TipoEventoDao tipoEventoDao;
 	private final NivelGravedadDao nivelGravedadDao;
 	private final AuditoriaService auditoriaService;
+	private final AsignacionTemporalService asignacionTemporalService;
 	private final Clock reloj;
 	private final Duration plazoEdicion;
 
 	public IncidenciaServiceImpl(IncidenciaDao incidenciaDao, IncidenciaEstadoDao incidenciaEstadoDao,
 			UsuarioDao usuarioDao, ZonaDao zonaDao, TipoEventoDao tipoEventoDao, NivelGravedadDao nivelGravedadDao,
-			AuditoriaService auditoriaService, Clock reloj, IncidenciaProperties incidenciaProperties) {
+			AuditoriaService auditoriaService, AsignacionTemporalService asignacionTemporalService, Clock reloj,
+			IncidenciaProperties incidenciaProperties) {
 		this.incidenciaDao = incidenciaDao;
 		this.incidenciaEstadoDao = incidenciaEstadoDao;
 		this.usuarioDao = usuarioDao;
@@ -77,6 +80,7 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 		this.tipoEventoDao = tipoEventoDao;
 		this.nivelGravedadDao = nivelGravedadDao;
 		this.auditoriaService = auditoriaService;
+		this.asignacionTemporalService = asignacionTemporalService;
 		this.reloj = reloj;
 		this.plazoEdicion = incidenciaProperties.plazoEdicion();
 	}
@@ -302,10 +306,19 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 		return UsuarioService.ROL_VIGILANTE.equals(usuario.getRol().getNombreRol());
 	}
 
-	// El Vigilante solo registra en su zona asignada y activa. Se valida antes de buscar la zona pedida, así que
-	// una zona ajena (exista o no) recibe el mismo mensaje.
-	private static void validarZonaDelVigilante(Usuario vigilante, Integer idZona) {
-		Zona asignada = vigilante.getZona();
+	// El Vigilante solo registra en su zona efectiva: la de su cobertura temporal vigente (RF-07) o, si no tiene, su
+	// zona base, que debe estar activa. Se valida antes de buscar la zona pedida, así que una zona ajena (exista o
+	// no) recibe el mismo mensaje.
+	private void validarZonaDelVigilante(Usuario vigilante, Integer idZona) {
+		AsignacionTemporalService.ZonaEfectiva efectiva = asignacionTemporalService.zonaEfectiva(vigilante);
+		if (efectiva.enCobertura()) {
+			// La cobertura vigente solo cuenta con la zona cubierta activa (lo garantiza la consulta)
+			if (!efectiva.zona().getIdZona().equals(idZona)) {
+				throw new ReglaNegocioException(SOLO_ZONA_CUBIERTA);
+			}
+			return;
+		}
+		Zona asignada = efectiva.zona();
 		if (asignada == null) {
 			throw new ReglaNegocioException(SIN_ZONA_ASIGNADA);
 		}

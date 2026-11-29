@@ -14,6 +14,7 @@ import com.segandina.sgi.dto.response.UsuarioResumenResponse;
 import com.segandina.sgi.exception.CredencialesInvalidasException;
 import com.segandina.sgi.model.AccionAuditoria;
 import com.segandina.sgi.model.Usuario;
+import com.segandina.sgi.service.AsignacionTemporalService;
 import com.segandina.sgi.service.AuditoriaService;
 import com.segandina.sgi.service.AuthService;
 import com.segandina.sgi.service.TokenService;
@@ -30,17 +31,19 @@ public class AuthServiceImpl implements AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final TokenService tokenService;
 	private final AuditoriaService auditoriaService;
+	private final AsignacionTemporalService asignacionTemporalService;
 
 	// Hash de una clave cualquiera: se compara contra él cuando el DNI no existe, para que la respuesta
 	// tarde lo mismo que con un DNI real y no se pueda deducir qué DNI están registrados
 	private final String hashFicticio;
 
 	public AuthServiceImpl(UsuarioDao usuarioDao, PasswordEncoder passwordEncoder, TokenService tokenService,
-			AuditoriaService auditoriaService) {
+			AuditoriaService auditoriaService, AsignacionTemporalService asignacionTemporalService) {
 		this.usuarioDao = usuarioDao;
 		this.passwordEncoder = passwordEncoder;
 		this.tokenService = tokenService;
 		this.auditoriaService = auditoriaService;
+		this.asignacionTemporalService = asignacionTemporalService;
 		this.hashFicticio = passwordEncoder.encode("sgi-hash-ficticio");
 	}
 
@@ -66,7 +69,7 @@ public class AuthServiceImpl implements AuthService {
 				? Map.of("cambioPendiente", true)
 				: null;
 		auditoriaService.registrar(AccionAuditoria.LOGIN_OK, detalle, null, usuario);
-		return LoginResponse.bearer(token.token(), token.expiraEn(), UsuarioResumenResponse.desde(usuario));
+		return LoginResponse.bearer(token.token(), token.expiraEn(), resumen(usuario));
 	}
 
 	@Override
@@ -74,7 +77,7 @@ public class AuthServiceImpl implements AuthService {
 	public UsuarioResumenResponse usuarioActual(Long idUsuario) {
 		return usuarioDao.findById(idUsuario)
 				.filter(usuario -> Boolean.TRUE.equals(usuario.getEstadoActivo()))
-				.map(UsuarioResumenResponse::desde)
+				.map(this::resumen)
 				.orElseThrow(CredencialesInvalidasException::new);
 	}
 
@@ -82,6 +85,12 @@ public class AuthServiceImpl implements AuthService {
 	private CredencialesInvalidasException rechazar(String dni, Usuario usuario, String motivo) {
 		auditoriaService.registrarLoginFallido(dni, usuario, motivo);
 		return new CredencialesInvalidasException();
+	}
+
+	// Resumen con la cobertura temporal vigente: el formulario de registro muestra la zona que cubre (RF-07)
+	private UsuarioResumenResponse resumen(Usuario usuario) {
+		return UsuarioResumenResponse.desde(usuario,
+				asignacionTemporalService.coberturaVigente(usuario.getIdUsuario()).orElse(null));
 	}
 
 }

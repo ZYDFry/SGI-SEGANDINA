@@ -49,6 +49,7 @@ import com.segandina.sgi.exception.CredencialesInvalidasException;
 import com.segandina.sgi.exception.RecursoNoEncontradoException;
 import com.segandina.sgi.exception.ReglaNegocioException;
 import com.segandina.sgi.model.AccionAuditoria;
+import com.segandina.sgi.model.AsignacionTemporal;
 import com.segandina.sgi.model.EstadoAtencion;
 import com.segandina.sgi.model.Incidencia;
 import com.segandina.sgi.model.NivelGravedad;
@@ -56,6 +57,8 @@ import com.segandina.sgi.model.Rol;
 import com.segandina.sgi.model.TipoEvento;
 import com.segandina.sgi.model.Usuario;
 import com.segandina.sgi.model.Zona;
+import com.segandina.sgi.service.AsignacionTemporalService;
+import com.segandina.sgi.service.AsignacionTemporalService.ZonaEfectiva;
 import com.segandina.sgi.service.AuditoriaService;
 import com.segandina.sgi.service.IncidenciaService;
 import com.segandina.sgi.service.UsuarioService;
@@ -79,6 +82,7 @@ class IncidenciaServiceImplTest {
 	private TipoEventoDao tipoEventoDao;
 	private NivelGravedadDao nivelGravedadDao;
 	private AuditoriaService auditoriaService;
+	private AsignacionTemporalService asignacionTemporalService;
 	private IncidenciaServiceImpl incidenciaService;
 
 	private Usuario usuario;
@@ -95,9 +99,13 @@ class IncidenciaServiceImplTest {
 		tipoEventoDao = mock(TipoEventoDao.class);
 		nivelGravedadDao = mock(NivelGravedadDao.class);
 		auditoriaService = mock(AuditoriaService.class);
+		asignacionTemporalService = mock(AsignacionTemporalService.class);
+		// Sin cobertura temporal: la zona efectiva es la base del usuario
+		when(asignacionTemporalService.zonaEfectiva(any(Usuario.class))).thenAnswer(
+				invocacion -> new ZonaEfectiva(invocacion.<Usuario>getArgument(0).getZona(), null));
 		Clock reloj = Clock.fixed(Instant.from(AHORA), RelojConfig.ZONA_LIMA);
 		incidenciaService = new IncidenciaServiceImpl(incidenciaDao, mock(IncidenciaEstadoDao.class), usuarioDao,
-				zonaDao, tipoEventoDao, nivelGravedadDao, auditoriaService, reloj,
+				zonaDao, tipoEventoDao, nivelGravedadDao, auditoriaService, asignacionTemporalService, reloj,
 				new IncidenciaProperties(Duration.ofMinutes(15)));
 
 		usuario = new Usuario();
@@ -331,6 +339,62 @@ class IncidenciaServiceImplTest {
 		// La regla se aplica antes de consultar la zona pedida
 		verify(zonaDao, never()).findById(any());
 		verificarQueNoSeGuardoNiAudito();
+	}
+
+	// CP-150: con una cobertura vigente, la zona efectiva es la cubierta
+	@Test
+	void vigilanteEnCoberturaRegistraEnLaZonaCubierta() {
+		hacerVigilante(zona);
+		Zona cubierta = zonaActiva(2, "Almacén Callao");
+		cubrir(cubierta);
+
+		incidenciaService.registrar(new IncidenciaRequest(2, ID_ROBO, ID_NIVEL, DESCRIPCION, null), ID_USUARIO);
+
+		assertEquals(cubierta, capturarGuardada().getZona());
+		// La zona base no cambia
+		assertEquals(zona, usuario.getZona());
+	}
+
+	// CP-150: durante la cobertura no registra en su zona base
+	@Test
+	void vigilanteEnCoberturaNoRegistraEnSuZonaBase() {
+		hacerVigilante(zona);
+		cubrir(zonaActiva(2, "Almacén Callao"));
+
+		ReglaNegocioException ex = assertThrows(ReglaNegocioException.class, () -> incidenciaService.registrar(
+				new IncidenciaRequest(ID_ZONA, ID_ROBO, ID_NIVEL, DESCRIPCION, null), ID_USUARIO));
+
+		assertEquals(IncidenciaService.SOLO_ZONA_CUBIERTA, ex.getMessage());
+		// El frontend ubica el aviso en el campo de zona por este texto
+		assertTrue(ex.getMessage().contains("zona asignada"));
+		verificarQueNoSeGuardoNiAudito();
+	}
+
+	// CP-151: vencida la cobertura (el servicio ya no la devuelve), vuelve a registrar en su base y no en la cubierta
+	@Test
+	void vigilanteConCoberturaVencidaVuelveASuZonaBase() {
+		hacerVigilante(zona);
+		zonaActiva(2, "Almacén Callao");
+
+		incidenciaService.registrar(new IncidenciaRequest(ID_ZONA, ID_ROBO, ID_NIVEL, DESCRIPCION, null), ID_USUARIO);
+		assertEquals(zona, capturarGuardada().getZona());
+
+		ReglaNegocioException ex = assertThrows(ReglaNegocioException.class, () -> incidenciaService.registrar(
+				new IncidenciaRequest(2, ID_ROBO, ID_NIVEL, DESCRIPCION, null), ID_USUARIO));
+		assertEquals(IncidenciaService.SOLO_ZONA_ASIGNADA, ex.getMessage());
+	}
+
+	// Con cobertura vigente, aunque su zona base esté inactiva, registra en la cubierta
+	@Test
+	void vigilanteEnCoberturaConBaseInactivaRegistraEnLaCubierta() {
+		zona.setEstadoActivo(false);
+		hacerVigilante(zona);
+		Zona cubierta = zonaActiva(2, "Almacén Callao");
+		cubrir(cubierta);
+
+		incidenciaService.registrar(new IncidenciaRequest(2, ID_ROBO, ID_NIVEL, DESCRIPCION, null), ID_USUARIO);
+
+		assertEquals(cubierta, capturarGuardada().getZona());
 	}
 
 	@Test
@@ -677,6 +741,22 @@ class IncidenciaServiceImplTest {
 	private void hacerVigilante(Zona asignada) {
 		usuario.setRol(rol(UsuarioService.ROL_VIGILANTE));
 		usuario.setZona(asignada);
+	}
+
+	private Zona zonaActiva(int id, String nombre) {
+		Zona nueva = new Zona();
+		nueva.setIdZona(id);
+		nueva.setNombreZona(nombre);
+		nueva.setEstadoActivo(true);
+		when(zonaDao.findById(id)).thenReturn(Optional.of(nueva));
+		return nueva;
+	}
+
+	// El usuario tiene una cobertura vigente en la zona indicada
+	private void cubrir(Zona cubierta) {
+		AsignacionTemporal cobertura = new AsignacionTemporal(usuario, cubierta, AHORA.minusHours(1),
+				AHORA.plusHours(5), "Reemplazo por descanso médico", usuario);
+		when(asignacionTemporalService.zonaEfectiva(usuario)).thenReturn(new ZonaEfectiva(cubierta, cobertura));
 	}
 
 	private static Rol rol(String nombre) {

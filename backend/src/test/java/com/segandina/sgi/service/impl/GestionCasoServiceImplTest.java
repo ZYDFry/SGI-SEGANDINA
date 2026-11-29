@@ -58,6 +58,7 @@ import com.segandina.sgi.model.Rol;
 import com.segandina.sgi.model.TipoEvento;
 import com.segandina.sgi.model.Usuario;
 import com.segandina.sgi.model.Zona;
+import com.segandina.sgi.service.AsignacionTemporalService;
 import com.segandina.sgi.service.AuditoriaService;
 import com.segandina.sgi.service.IncidenciaService;
 import com.segandina.sgi.service.UsuarioService;
@@ -95,7 +96,8 @@ class GestionCasoServiceImplTest {
 		auditoriaService = mock(AuditoriaService.class);
 		Clock reloj = Clock.fixed(Instant.from(AHORA), RelojConfig.ZONA_LIMA);
 		servicio = new IncidenciaServiceImpl(incidenciaDao, incidenciaEstadoDao, usuarioDao, mock(ZonaDao.class),
-				mock(TipoEventoDao.class), mock(NivelGravedadDao.class), auditoriaService, reloj,
+				mock(TipoEventoDao.class), mock(NivelGravedadDao.class), auditoriaService,
+				mock(AsignacionTemporalService.class), reloj,
 				new IncidenciaProperties(Duration.ofMinutes(15)));
 
 		supervisor = usuario(ID_SUPERVISOR, "Supervisor", "Ana", "Torres");

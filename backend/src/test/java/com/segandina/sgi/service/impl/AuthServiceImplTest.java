@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.Optional;
 
@@ -25,11 +26,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import com.segandina.sgi.dao.UsuarioDao;
 import com.segandina.sgi.dto.request.LoginRequest;
 import com.segandina.sgi.dto.response.LoginResponse;
+import com.segandina.sgi.dto.response.CoberturaResponse;
 import com.segandina.sgi.exception.CredencialesInvalidasException;
 import com.segandina.sgi.model.AccionAuditoria;
 import com.segandina.sgi.model.Rol;
 import com.segandina.sgi.model.Usuario;
 import com.segandina.sgi.service.AuditoriaService;
+import com.segandina.sgi.service.AsignacionTemporalService;
 import com.segandina.sgi.service.TokenService;
 
 /**
@@ -46,6 +49,7 @@ class AuthServiceImplTest {
 	private UsuarioDao usuarioDao;
 	private TokenService tokenService;
 	private AuditoriaService auditoriaService;
+	private AsignacionTemporalService asignacionTemporalService;
 	private AuthServiceImpl authService;
 
 	@BeforeEach
@@ -53,7 +57,10 @@ class AuthServiceImplTest {
 		usuarioDao = mock(UsuarioDao.class);
 		tokenService = mock(TokenService.class);
 		auditoriaService = mock(AuditoriaService.class);
-		authService = new AuthServiceImpl(usuarioDao, passwordEncoder, tokenService, auditoriaService);
+		asignacionTemporalService = mock(AsignacionTemporalService.class);
+		when(asignacionTemporalService.coberturaVigente(any())).thenReturn(Optional.empty());
+		authService = new AuthServiceImpl(usuarioDao, passwordEncoder, tokenService, auditoriaService,
+				asignacionTemporalService);
 	}
 
 	@Test
@@ -126,6 +133,18 @@ class AuthServiceImplTest {
 		assertEquals(CredencialesInvalidasException.MENSAJE, ex.getMessage());
 		verify(auditoriaService).registrarLoginFallido(DNI, usuario, AuthServiceImpl.MOTIVO_USUARIO_INACTIVO);
 		verify(auditoriaService, never()).registrar(eq(AccionAuditoria.LOGIN_OK), any(), any(), any());
+	}
+
+	// CP-150: GET /api/auth/yo incluye la cobertura vigente
+	@Test
+	void usuarioActualIncluyeLaCoberturaVigente() {
+		Usuario usuario = usuario(true);
+		when(usuarioDao.findById(7L)).thenReturn(Optional.of(usuario));
+		CoberturaResponse cobertura = new CoberturaResponse(9L, 4, "Almacén Callao",
+				OffsetDateTime.parse("2026-10-25T07:00:00-05:00"));
+		when(asignacionTemporalService.coberturaVigente(usuario.getIdUsuario())).thenReturn(Optional.of(cobertura));
+
+		assertEquals(cobertura, authService.usuarioActual(7L).cobertura());
 	}
 
 	@Test

@@ -145,14 +145,15 @@ public class DashboardServiceImpl implements DashboardService {
 		for (DespliegueZona zona : despliegueZonaDao.findAll(ORDEN_ZONA)) {
 			if (idZona == null || idZona.equals(zona.getIdZona())) {
 				long vigilantes = zona.getVigilantesActivos() != null ? zona.getVigilantesActivos() : 0;
+				long enCobertura = zona.getVigilantesEnCobertura() != null ? zona.getVigilantesEnCobertura() : 0;
 				filas.put(zona.getIdZona(), CargaZonaResponse.de(zona.getIdZona(), zona.getNombreZona(),
-						porZona.getOrDefault(zona.getIdZona(), 0L), vigilantes));
+						porZona.getOrDefault(zona.getIdZona(), 0L), vigilantes, enCobertura));
 			}
 		}
 		// Zonas inactivas con incidencias en el rango: no están en la vista, se agregan con 0 vigilantes
 		for (ConteoAgrupado conteo : conteos) {
 			filas.putIfAbsent(conteo.id().intValue(),
-					CargaZonaResponse.de(conteo.id().intValue(), conteo.nombre(), conteo.total(), 0));
+					CargaZonaResponse.de(conteo.id().intValue(), conteo.nombre(), conteo.total(), 0, 0));
 		}
 		return filas.values().stream().sorted(ORDEN_CARGA).toList();
 	}

@@ -38,9 +38,10 @@ public class DespliegueController {
 	}
 
 	/**
-	 * Vigilantes con su zona, ordenados por apellidos y nombres.
+	 * Vigilantes con su zona base y su cobertura temporal vigente, ordenados por apellidos y nombres. Quienes cubren
+	 * esta zona temporalmente se listan con {@code GET /api/asignaciones-temporales?idZona=}.
 	 *
-	 * @param idZona solo los de esa zona
+	 * @param idZona solo los que tienen esa zona como base
 	 * @param activo {@code true} activos, {@code false} dados de baja; sin valor, todos
 	 * @return 200 con la lista (sin DNI ni contraseña)
 	 */

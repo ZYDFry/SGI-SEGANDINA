@@ -17,6 +17,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.junit.jupiter.api.Test;
 
+import com.segandina.sgi.dao.AsignacionTemporalDao;
 import com.segandina.sgi.dao.AuditoriaDao;
 import com.segandina.sgi.dao.IncidenciaEstadoDao;
 
@@ -41,7 +42,8 @@ class MapeoEntidadesTest {
 				Incidencia.class, "incidencia",
 				Auditoria.class, "auditoria",
 				IncidenciaEstado.class, "incidencia_estado",
-				DespliegueZona.class, "v_despliegue_por_zona");
+				DespliegueZona.class, "v_despliegue_por_zona",
+				AsignacionTemporal.class, "asignacion_temporal");
 
 		esperadas.forEach((clase, tabla) -> {
 			assertNotNull(clase.getAnnotation(Entity.class), clase.getSimpleName() + " sin @Entity");
@@ -118,6 +120,33 @@ class MapeoEntidadesTest {
 				.map(Method::getName)
 				.anyMatch(n -> n.startsWith("delete"));
 		assertFalse(tieneBorrado, "IncidenciaEstadoDao no debe exponer métodos delete");
+	}
+
+	@Test
+	void asignacionTemporalDaoNoPermiteBorrar() {
+		boolean tieneBorrado = Arrays.stream(AsignacionTemporalDao.class.getMethods())
+				.map(Method::getName)
+				.anyMatch(n -> n.startsWith("delete"));
+		assertFalse(tieneBorrado, "AsignacionTemporalDao no debe exponer métodos delete: una cobertura se cancela");
+	}
+
+	@Test
+	void asignacionTemporalSoloActualizaLaCancelacion() throws NoSuchFieldException {
+		// Coincide con los permisos por columna de app_sgi: INSERT de los datos, UPDATE solo de la cancelación
+		for (String campo : List.of("desde", "hasta", "motivo")) {
+			assertFalse(campoColumna(AsignacionTemporal.class, campo).updatable(), campo + " no se actualiza");
+		}
+		for (String campo : List.of("usuario", "zona", "usuarioRegistro")) {
+			JoinColumn columna = AsignacionTemporal.class.getDeclaredField(campo).getAnnotation(JoinColumn.class);
+			assertFalse(columna.updatable(), campo + " no se actualiza");
+		}
+		assertFalse(campoColumna(AsignacionTemporal.class, "fechaRegistro").insertable(), "la pone la BD");
+		assertFalse(campoColumna(AsignacionTemporal.class, "fechaCancelacion").insertable());
+		assertTrue(campoColumna(AsignacionTemporal.class, "fechaCancelacion").updatable());
+		JoinColumn cancelacion = AsignacionTemporal.class.getDeclaredField("usuarioCancelacion")
+				.getAnnotation(JoinColumn.class);
+		assertFalse(cancelacion.insertable());
+		assertTrue(cancelacion.updatable());
 	}
 
 	@Test

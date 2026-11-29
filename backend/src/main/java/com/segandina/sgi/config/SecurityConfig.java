@@ -72,7 +72,8 @@ public class SecurityConfig {
 	 * ({@code GET /api/incidencias/mias}, Vigilante y Administrador) se evalúa antes que el detalle del caso
 	 * ({@code GET /api/incidencias/{id}}, los tres roles; el servicio limita al Vigilante a las suyas), y ambos antes
 	 * que el historial ({@code GET /api/incidencias/**}, Administrador y Supervisor). El cambio de estado
-	 * ({@code POST /api/incidencias/{id}/estados}) es solo de Administrador y Supervisor.
+	 * ({@code POST /api/incidencias/{id}/estados}) es solo de Administrador y Supervisor, igual que las coberturas
+	 * temporales ({@code /api/asignaciones-temporales/**}).
 	 *
 	 * @param http       configurador de Spring Security
 	 * @param jsonMapper serializador para las respuestas 401/403
@@ -98,6 +99,8 @@ public class SecurityConfig {
 						.requestMatchers("/api/zonas/**", "/api/tipos-evento/**", "/api/niveles-gravedad/**")
 								.hasRole(ADMINISTRADOR)
 						.requestMatchers("/api/dashboard/**", "/api/reportes/**").hasAnyRole(ADMINISTRADOR, SUPERVISOR)
+						// Coberturas temporales (RF-07): crear, cancelar y listar son de Administrador y Supervisor
+						.requestMatchers("/api/asignaciones-temporales/**").hasAnyRole(ADMINISTRADOR, SUPERVISOR)
 						// Gestión del caso (RF-10): cambiar estados es de Administrador y Supervisor
 						.requestMatchers(HttpMethod.POST, "/api/incidencias/*/estados").hasAnyRole(ADMINISTRADOR, SUPERVISOR)
 						.requestMatchers(HttpMethod.POST, "/api/incidencias").hasAnyRole(ADMINISTRADOR, VIGILANTE)
