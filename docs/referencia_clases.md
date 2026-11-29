@@ -1612,3 +1612,63 @@ base de datos.
   Vigilante), con el backend y el frontend levantados y las variables `E2E_*`.
 - A mano: entrar como Administrador → Administración → "Roles y permisos"; como Supervisor o Vigilante, escribir
   `/roles-permisos` en la barra y comprobar la redirección.
+
+## RF-10 — modelo de datos de la gestión del caso (versión 1.3 de la base)
+
+Primer paso de la gestión del caso: la base guarda el estado de atención de cada incidencia
+(`REGISTRADA → EN_ATENCION → RESUELTA → CERRADA`; reabrir lleva `RESUELTA` o `CERRADA` a `EN_ATENCION`) y un
+historial de estados de solo inserción, con comentario obligatorio en cada transición y un resultado al resolver.
+Este paso agrega la migración, las entidades, el DAO y sus pruebas. Todavía no hay servicio, endpoints ni pantallas.
+
+### Base de datos (`docs/`)
+
+| Archivo | Contenido |
+|---|---|
+| `migraciones/v1.3_gestion_casos.sql` (nuevo) | Para la base 1.2 existente, en tres partes. **1. Respaldo:** esquema `respaldo` (no lo expone la API de Supabase), copias `respaldo.incidencia_AAAAMMDD` y `respaldo.auditoria_AAAAMMDD` y conteos. **2. Migración**, en una transacción: catálogo `estado_atencion`, columna `incidencia.estado_atencion`, tabla `incidencia_estado` con CHECK de transiciones, resultado y comentario, índices, triggers, estado inicial de las incidencias existentes, vistas `v_incidencia_estado_intervalo` y `v_incidencia_analitica`, RLS y permisos por columna sobre `incidencia`. **3. Verificación**: conteos iguales y cuatro consultas de control. |
+| `modelo_datos.sql` (versión 1.3) | Instalación desde cero con 9 tablas, coherente con la migración. No incluye el respaldo ni el relleno del historial. |
+
+### Backend (`backend/src/main/java/com/segandina/sgi/`)
+
+| Clase | Responsabilidad | Métodos públicos principales |
+|---|---|---|
+| `model/EstadoAtencion` (nuevo) | Enum del catálogo `estado_atencion`: es la primera capa de control de las transiciones (la segunda es el CHECK de la BD). | `getCodigo()` → texto guardado en la BD. `getEtiqueta()`, `getOrden()`, `isPendiente()`: REGISTRADA y EN_ATENCION son pendientes. `getTransicionesPermitidas()` → `Set` de destinos. `puedePasarA(destino)` → `boolean` (`false` con `null`). `esReapertura(destino)` → `true` de RESUELTA o CERRADA a EN_ATENCION. |
+| `model/ResultadoResolucion` (nuevo) | Enum del resultado obligatorio al resolver. | Valores ATENDIDA, FALSA_ALARMA, DUPLICADA, DERIVADA (a PNP o serenazgo); `getEtiqueta()`. |
+| `model/IncidenciaEstado` (nuevo) | Entidad de `incidencia_estado`, solo inserción: `@Immutable`, sin setters y con todas las columnas `updatable = false`. | Constructor `(incidencia, estadoAnterior, estadoNuevo, resultado, comentario, usuario)`, con `estadoAnterior` `null` solo en el registro inicial. Getters; `getFechaHora()` la asigna la BD (`insertable = false`, `@Generated`). |
+| `model/Incidencia` (modificado) | Entidad `incidencia`. | Campo nuevo `estadoAtencion` con `getEstadoAtencion()`. Es `@Enumerated(STRING)`, `insertable/updatable = false`, `@ColumnDefault("'REGISTRADA'")` y `@Generated`, y no tiene setter: lo mantiene un trigger. `usuario` y `fechaRegistro` no cambian. |
+| `dao/IncidenciaEstadoDao` (nuevo) | DAO del historial, sobre `Repository`, sin delete ni update. | `save(cambio)` → cambio con id y fecha. `findByIncidenciaIdIncidenciaOrderByFechaHoraAscIdIncidenciaEstadoAsc(id)` → historial cronológico con el usuario cargado. `findFirstByIncidenciaIdIncidenciaOrderByFechaHoraDescIdIncidenciaEstadoDesc(id)` → `Optional` del último cambio. `count()`. |
+
+### Flujo: se registra una incidencia y luego un Supervisor la atiende
+
+1. `IncidenciaDao.save` ejecuta `INSERT INTO incidencia (fecha_hora, descripcion, id_tipo_evento, id_nivel_gravedad,
+   id_usuario, id_zona)`. Son las únicas columnas que `app_sgi` puede insertar; `estado_atencion` toma su `DEFAULT
+   'REGISTRADA'`.
+2. El trigger `trg_incidencia_estado_inicial` (AFTER INSERT) inserta en `incidencia_estado` la fila
+   `(NULL → REGISTRADA)` con la `fecha_registro` y el autor. Hibernate vuelve a leer `estado_atencion` por `@Generated`.
+3. Para atenderla, el servicio del siguiente paso hará `IncidenciaEstadoDao.save(new IncidenciaEstado(incidencia,
+   REGISTRADA, EN_ATENCION, null, comentario, supervisor))` después de comprobar `REGISTRADA.puedePasarA(EN_ATENCION)`.
+4. En la BD, el trigger `trg_inc_estado_aplicar` (BEFORE INSERT, `SECURITY DEFINER`) bloquea la fila de la incidencia.
+   Si el estado anterior no es el actual, rechaza el cambio; si lo es, copia `EN_ATENCION` a
+   `incidencia.estado_atencion`. Luego los CHECK validan el par, el resultado y el comentario de al menos 10 caracteres.
+5. Ningún UPDATE ni DELETE sobre `incidencia_estado` es posible: lo bloquean `trg_inc_estado_no_modificar` y
+   `trg_inc_estado_no_truncar`, y además `app_sgi` solo tiene `SELECT, INSERT`.
+
+### Cómo probar
+
+- `cd backend && .\mvnw.cmd -q verify` (289 tests):
+  - `EstadoAtencionTest` lee `docs/modelo_datos.sql` y la migración, y comprueba que los pares de
+    `chk_inc_estado_transicion`, la semilla de `estado_atencion` y los valores de resultado coinciden con los enums.
+    También revisa las reglas del flujo, por ejemplo que REGISTRADA → RESUELTA no se permite.
+  - `IncidenciaEstadoDaoTest` corre en H2 con `TablaIncidenciaEstadoH2`, que recrea la tabla con los CHECK. Comprueba
+    que la incidencia nueva queda REGISTRADA, que la fecha la pone la BD, el orden del historial y el último estado, y
+    que se rechazan una transición inválida, resolver sin resultado y reabrir sin motivo.
+  - `MapeoEntidadesTest` comprueba que `IncidenciaEstado` es inmutable, que su DAO no tiene delete y que
+    `estadoAtencion` no se inserta ni se actualiza desde Java.
+- Aplicar la migración: en el SQL Editor de Supabase, como `postgres`, ejecutar las partes 1, 2 y 3 de
+  `docs/migraciones/v1.3_gestion_casos.sql` en orden. Resultados esperados de la verificación:
+  - Los tres conteos dan `true`.
+  - (a) y (b) dan 0.
+  - (c) falla con "La tabla incidencia_estado es solo insercion".
+  - (d) da `true, false`.
+- Después, levantar el backend con el perfil `local` y registrar una incidencia desde el formulario. En la base,
+  `SELECT estado_atencion FROM incidencia ORDER BY id_incidencia DESC LIMIT 1` debe dar `REGISTRADA`, y debe existir
+  su fila en `incidencia_estado`.

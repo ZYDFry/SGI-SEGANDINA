@@ -12,6 +12,44 @@ Formato de cada entrada:
 - Pendientes o problemas conocidos
 ```
 
+## [2026-11-29] RF-10 — modelo de datos de la gestión del caso (base 1.3)
+- Qué se hizo:
+  - Migración 1.2 → 1.3, en tres partes:
+    - Respaldo previo en el esquema `respaldo`: copias `incidencia_20261130` y `auditoria_20261130` con sus conteos.
+    - Migración en una transacción:
+      - Catálogo `estado_atencion` (REGISTRADA, EN_ATENCION, RESUELTA, CERRADA).
+      - Columna `incidencia.estado_atencion`, que mantiene un trigger.
+      - Historial `incidencia_estado` de solo inserción. Sus CHECK de transiciones son REGISTRADA→EN_ATENCION,
+        EN_ATENCION→RESUELTA y RESUELTA→CERRADA, y como reapertura RESUELTA→EN_ATENCION y CERRADA→EN_ATENCION.
+        Además exigen resultado al resolver y un comentario de 10 a 1000 caracteres en toda transición.
+      - Triggers del estado inicial y de la copia del estado, índices y vistas de análisis.
+      - Permisos por columna: `app_sgi` ya no escribe `estado_atencion` ni `fecha_registro`, ni cambia el autor.
+    - Verificación: conteos y cuatro consultas de control.
+  - `modelo_datos.sql` en versión 1.3, para instalar desde cero.
+  - En el backend:
+    - Enums `EstadoAtencion` (transiciones con `puedePasarA` y `esReapertura`) y `ResultadoResolucion`.
+    - Entidad inmutable `IncidenciaEstado` y `IncidenciaEstadoDao` (solo `save` y consultas).
+    - Campo `Incidencia.estadoAtencion`, de solo lectura.
+- Archivos clave: `docs/migraciones/v1.3_gestion_casos.sql`, `docs/modelo_datos.sql`,
+  `backend/.../model/{EstadoAtencion,ResultadoResolucion,IncidenciaEstado,Incidencia}.java`,
+  `backend/.../dao/IncidenciaEstadoDao.java`. Tests: `EstadoAtencionTest`, `IncidenciaEstadoDaoTest`,
+  `TablaIncidenciaEstadoH2`, `MapeoEntidadesTest`. Docs: `docs/stack_arquitectura.md`, `docs/referencia_clases.md`.
+- Cómo probarlo:
+  - `cd backend && .\mvnw.cmd -q verify` (289 tests).
+  - En Supabase, como `postgres`, ejecutar las tres partes de la migración en orden y revisar los resultados
+    esperados que trae cada consulta de verificación.
+  - Registrar una incidencia: debe quedar en REGISTRADA y tener su fila en `incidencia_estado`.
+- Pendientes:
+  - Ejecutar la migración en Supabase.
+  - Servicio y endpoints de cambio de estado, filtros por estado, KPI de gestión, pantallas, Postman y Playwright
+    (CP-135 a CP-147).
+  - El servicio deberá volver a leer la `Incidencia` después de insertar un cambio de estado, porque el trigger
+    actualiza `estado_atencion` y la que está en memoria queda con el valor anterior.
+  - Confirmar en PostgreSQL que el INSERT de `incidencia` no lista `id_incidencia`. En H2 Hibernate lo lista con
+    `DEFAULT`; si en PostgreSQL hiciera lo mismo, el `GRANT INSERT` por columna lo rechazaría con "permission
+    denied". Se ve al registrar la primera incidencia después de la migración. Si falla, agregar `id_incidencia` al
+    `GRANT INSERT (…) ON incidencia` en la migración y en `modelo_datos.sql`.
+
 ## [2026-11-29] Fase 8 — cierre del plan de pruebas y casos diseñados
 - Qué se hizo: plan de pruebas integrales en su versión 1.1 (`docs/plan_pruebas_integrales.md`), con todo lo de la
   Fase 8 y lo que sigue.

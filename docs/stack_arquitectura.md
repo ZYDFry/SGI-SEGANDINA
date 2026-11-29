@@ -39,8 +39,10 @@ backend/src/main/java/com/segandina/sgi/
   controller/    AuthController, UsuarioController, IncidenciaController,
                  DashboardController, ReporteController, AuditoriaController, CatalogoController
   service/       interfaces + impl/
-  dao/           RolDao, ZonaDao, TipoEventoDao, NivelGravedadDao, UsuarioDao, IncidenciaDao, AuditoriaDao
-  model/         entidades JPA (Rol, Zona, TipoEvento, NivelGravedad, Usuario, Incidencia, Auditoria)
+  dao/           RolDao, ZonaDao, TipoEventoDao, NivelGravedadDao, UsuarioDao, IncidenciaDao, AuditoriaDao,
+                 IncidenciaEstadoDao
+  model/         entidades JPA (Rol, Zona, TipoEvento, NivelGravedad, Usuario, Incidencia, Auditoria,
+                 IncidenciaEstado) y enums de dominio (AccionAuditoria, EstadoAtencion, ResultadoResolucion)
   dto/           request/ y response/
   export/        ExportadorReporte, ExcelExportador, PdfExportador
   exception/     excepciones de dominio + @RestControllerAdvice
@@ -60,6 +62,20 @@ backend/src/main/java/com/segandina/sgi/
   `findByEstadoActivoTrue()` en el DAO; la vista `v_despliegue_por_zona` ya excluye zonas inactivas.
 - `incidencia.fecha_registro` y `auditoria.fecha_hora` tienen `DEFAULT now()`: mapear con `insertable = false, updatable = false` o dejar que la BD lo asigne.
 - `Auditoria` es inmutable: sin setters, sin `update`/`delete` en `AuditoriaDao` (exponer solo `save` de nuevos registros y consultas).
+- Tablas de solo inserción: `auditoria` e `incidencia_estado` (historial de estados del caso, RF-10). Se protegen en
+  tres capas: en Java, la entidad lleva `@Immutable`, no tiene setters, sus columnas son `updatable = false` y el DAO
+  extiende `Repository` (no `JpaRepository`) con solo `save` y consultas. En la BD, triggers bloquean UPDATE, DELETE y
+  TRUNCATE (`fn_auditoria_inmutable`, `fn_solo_insercion`). Por último, `app_sgi` solo tiene `SELECT, INSERT`.
+- Permisos por columna sobre `incidencia` (versión 1.3): `app_sgi` puede insertar `fecha_hora, descripcion,
+  id_tipo_evento, id_nivel_gravedad, id_usuario, id_zona` y actualizar esas mismas sin `id_usuario`. Por eso la entidad
+  mapea `fechaRegistro` y `estadoAtencion` con `insertable = false, updatable = false`, y el autor (`usuario`) con
+  `updatable = false`. Si Hibernate escribiera otra columna, la BD respondería "permission denied".
+- `incidencia.estado_atencion` es una copia del último cambio de `incidencia_estado`. La mantiene el trigger
+  `fn_incidencia_estado_aplicar` (`SECURITY DEFINER`), que además rechaza un cambio cuyo estado anterior no sea el
+  actual. Otro trigger inserta el estado inicial `REGISTRADA` al registrar la incidencia. En Java se mapea como enum
+  `EstadoAtencion` (`@Enumerated(STRING)`, `@Generated`, sin setter) y se cambia insertando un `IncidenciaEstado`.
+  Las transiciones permitidas están dos veces: en `EstadoAtencion.puedePasarA` y en el CHECK
+  `chk_inc_estado_transicion`. `EstadoAtencionTest` verifica que ambas coinciden.
 - La vista `v_despliegue_por_zona` se consume con una proyección o consulta nativa (no es entidad editable).
 
 ## 3. Seguridad
