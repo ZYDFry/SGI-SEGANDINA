@@ -1,0 +1,23 @@
+$kind: http-request
+description: "CP-143: indicadores de la gestión del caso (RF-10). Comprueba la forma, que pendientesAhora = registradas sin atender + en atención y que los tramos de antigüedad suman los pendientes."
+url: "{{baseUrl}}/api/dashboard/gestion?periodo={{periodo}}"
+method: GET
+queryParams:
+  periodo: "{{periodo}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 200', () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      pm.test('Forma de los indicadores', () => pm.expect(data).to.include.keys('desde', 'hasta', 'pendientesAhora',
+        'registradasSinAtender', 'enAtencion', 'resueltasSinCerrar', 'cerradasEnPeriodo', 'reaperturasEnPeriodo',
+        'medianaHorasPrimeraAtencion', 'medianaHorasResolucion', 'promedioHorasResolucion', 'tasaReapertura',
+        'antiguedadPendientes'));
+      pm.test('Pendientes = registradas + en atención', () =>
+        pm.expect(data.pendientesAhora).to.eql(data.registradasSinAtender + data.enAtencion));
+      pm.test('Los tramos suman los pendientes', () => {
+        pm.expect(data.antiguedadPendientes.map((t) => t.tramo)).to.eql(['MENOS_24H', 'DE_1_A_3_DIAS', 'DE_3_A_7_DIAS', 'MAS_7_DIAS']);
+        pm.expect(data.antiguedadPendientes.reduce((s, t) => s + t.total, 0)).to.eql(data.pendientesAhora);
+      });
+    language: text/javascript
+order: 11900

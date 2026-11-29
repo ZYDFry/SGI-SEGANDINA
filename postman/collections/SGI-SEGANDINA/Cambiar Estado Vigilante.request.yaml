@@ -1,0 +1,24 @@
+$kind: http-request
+description: "CP-139 (paso 3): el Vigilante no cambia estados, aunque sea el autor. 403 con el formato uniforme de error; no escribe."
+url: "{{baseUrl}}/api/incidencias/{{idIncidenciaGestion}}/estados"
+method: POST
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: "{{tokenVigilante}}"
+body:
+  type: json
+  content: |-
+    {
+      "estadoNuevo": "EN_ATENCION",
+      "comentario": "Prueba CP-139: el Vigilante no gestiona"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 403', () => pm.response.to.have.status(403));
+      const data = pm.response.json();
+      pm.test('Sin permisos', () => pm.expect(data.mensaje).to.eql('No tiene permisos para esta operación'));
+    language: text/javascript
+order: 10195

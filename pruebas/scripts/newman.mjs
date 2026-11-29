@@ -85,6 +85,8 @@ const valores = {
   idTipoPrueba: "",
   idNivelPrueba: "",
   idIncidenciaCorregir: "",
+  // Lo llena "Incidencia Detalle" con la incidencia más reciente del año (RF-10)
+  idIncidenciaGestion: "0",
   idIncidenciaVencida: "",
   tokenVencida: "",
   idZonaVencida: "",

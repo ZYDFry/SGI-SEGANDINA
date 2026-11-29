@@ -1,0 +1,21 @@
+$kind: http-request
+description: "CP-144: tras pasarla a EN_ATENCION (Cambiar Estado Incidencia), el autor ya no puede corregirla aunque siga dentro de los 15 minutos. 400 con el mensaje de incidencia en gestión; no cambia nada. Solo con --completo."
+url: "{{baseUrl}}/api/incidencias/{{idIncidenciaCorregir}}"
+method: PUT
+body:
+  type: json
+  content: |-
+    {
+      "idZona": {{idZonaPrueba}},
+      "idTipoEvento": {{idTipoPrueba}},
+      "idNivelGravedad": {{idNivelPrueba}},
+      "descripcion": "Prueba CP-144: corrección de una incidencia en gestión"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 400', () => pm.response.to.have.status(400));
+      const data = pm.response.json();
+      pm.test('Mensaje de incidencia en gestión', () => pm.expect(data.mensaje).to.eql('La incidencia ya está en gestión'));
+    language: text/javascript
+order: 5040

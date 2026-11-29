@@ -31,6 +31,7 @@ export const PETICIONES_VIGILANTE = new Set([
   "Incidencias Por Zona Despues De Reasignar",
   "Mis Incidencias Vigilante",
   "Corregir Incidencia Ajena",
+  "Cambiar Estado Vigilante",
 ]);
 
 /**
@@ -83,13 +84,22 @@ export const PETICIONES_SUPERVISOR = new Set([
 ]);
 
 /**
+ * Cambios de estado del caso (RF-10) que el backend siempre rechaza con 400 antes de escribir: un destino al que ninguna
+ * transición lleva (REGISTRADA, CP-136) y un comentario de solo espacios (CP-137). No modifican el historial, así que
+ * corren en la corrida de solo lectura. "Cambiar Estado Incidencia" (CP-135 y CP-146) y "Corregir Incidencia En
+ * Gestion" (CP-144) sí dependen de una escritura que no se puede deshacer y quedan para --completo.
+ */
+export const RECHAZADAS_GESTION = new Set(["Cambiar Estado Destino Invalido", "Cambiar Estado Sin Comentario"]);
+
+/**
  * Los login, los GET y las peticiones rechazadas del Vigilante y del Supervisor no modifican datos; el resto solo corre
  * con --completo (o, las de la reasignación, con --reasignacion; las de la corrección, con --correccion).
  */
 function esLectura(nombre, metodo) {
   if (SOLO_COMPLETO.has(nombre)) return false;
   if (ESCRITURAS_VIGILANTE.has(nombre)) return false;
-  return metodo === "GET" || nombre === "Login" || PETICIONES_VIGILANTE.has(nombre) || PETICIONES_SUPERVISOR.has(nombre);
+  return metodo === "GET" || nombre === "Login" || RECHAZADAS_GESTION.has(nombre) || PETICIONES_VIGILANTE.has(nombre) ||
+    PETICIONES_SUPERVISOR.has(nombre);
 }
 
 /** queryParams viene como objeto {clave: valor} o como lista [{key, value, disabled}]. */

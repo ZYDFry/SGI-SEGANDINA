@@ -1,0 +1,38 @@
+$kind: http-request
+description: "CP-135 (paso 4): detalle del caso de la incidencia más reciente del año: hecho, estado actual, acciones permitidas e historial de estados en orden (el primero, el registro inicial). Sin DNI en el historial ni contrasena."
+url: "{{baseUrl}}/api/incidencias/{{idIncidenciaGestion}}"
+method: GET
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Toma la incidencia más reciente del año para consultar su detalle
+      pm.sendRequest({
+        url: pm.environment.get('baseUrl') + '/api/incidencias?periodo=ANIO_ACTUAL&page=0&size=1',
+        method: 'GET',
+        header: { Authorization: 'Bearer ' + pm.environment.get('token') },
+      }, (error, respuesta) => {
+        const fila = !error && respuesta.code === 200 ? respuesta.json().contenido[0] : null;
+        pm.environment.set('idIncidenciaGestion', fila ? String(fila.idIncidencia) : '0');
+      });
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 200', () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      pm.test('Forma del detalle', () => {
+        pm.expect(data).to.include.keys('incidencia', 'estadoAtencion', 'accionesPermitidas', 'historialEstados');
+        pm.expect(data.estadoAtencion.codigo).to.be.oneOf(['REGISTRADA', 'EN_ATENCION', 'RESUELTA', 'CERRADA']);
+      });
+      pm.test('Historial en orden con el registro inicial primero', () => {
+        pm.expect(data.historialEstados.length).to.be.above(0);
+        pm.expect(data.historialEstados[0].estadoAnterior).to.eql(null);
+        pm.expect(data.historialEstados[0].estadoNuevo.codigo).to.eql('REGISTRADA');
+        const ultimo = data.historialEstados[data.historialEstados.length - 1];
+        pm.expect(ultimo.estadoNuevo.codigo).to.eql(data.estadoAtencion.codigo);
+      });
+      pm.test('Sin DNI ni contraseña', () => {
+        data.historialEstados.forEach((c) => pm.expect(c.usuario).to.not.have.property('dni'));
+        pm.expect(JSON.stringify(data)).to.not.include('contrasena');
+      });
+    language: text/javascript
+order: 10170

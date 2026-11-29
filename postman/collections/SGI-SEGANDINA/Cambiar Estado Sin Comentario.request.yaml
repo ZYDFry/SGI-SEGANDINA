@@ -1,0 +1,19 @@
+$kind: http-request
+description: "CP-137: cambio de estado con un comentario de solo espacios. 400 con el campo en detalles antes de llegar al servicio; no escribe."
+url: "{{baseUrl}}/api/incidencias/{{idIncidenciaGestion}}/estados"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "estadoNuevo": "EN_ATENCION",
+      "comentario": "   "
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 400', () => pm.response.to.have.status(400));
+      const data = pm.response.json();
+      pm.test('Detalle en el campo comentario', () => pm.expect(data.detalles.join(' ')).to.include('comentario'));
+    language: text/javascript
+order: 10190

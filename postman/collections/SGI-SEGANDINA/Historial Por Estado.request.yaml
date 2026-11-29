@@ -1,0 +1,20 @@
+$kind: http-request
+description: "CP-142: historial filtrado por estado actual (RF-10). Solo trae incidencias en EN_ATENCION y cada fila lleva estadoAtencion."
+url: "{{baseUrl}}/api/incidencias?periodo=ANIO_ACTUAL&estado=EN_ATENCION&page=0&size=50"
+method: GET
+queryParams:
+  periodo: ANIO_ACTUAL
+  estado: EN_ATENCION
+  page: "0"
+  size: "50"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 200', () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      pm.test('Formato de página', () => pm.expect(data).to.include.keys('contenido', 'pagina', 'tamano', 'totalElementos', 'totalPaginas'));
+      pm.test('Solo incidencias en EN_ATENCION', () => {
+        data.contenido.forEach((fila) => pm.expect(fila.estadoAtencion.codigo).to.eql('EN_ATENCION'));
+      });
+    language: text/javascript
+order: 10150

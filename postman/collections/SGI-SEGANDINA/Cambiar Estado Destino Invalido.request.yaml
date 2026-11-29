@@ -1,0 +1,20 @@
+$kind: http-request
+description: "CP-136: ninguna transición lleva a REGISTRADA, así que el backend siempre la rechaza con 400 y el mensaje de la transición no permitida. No escribe: el estado y el historial no cambian. Usa la incidencia de Incidencia Detalle."
+url: "{{baseUrl}}/api/incidencias/{{idIncidenciaGestion}}/estados"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "estadoNuevo": "REGISTRADA",
+      "comentario": "Prueba CP-136: transición no permitida"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 400', () => pm.response.to.have.status(400));
+      const data = pm.response.json();
+      pm.test('Mensaje de transición no permitida', () => pm.expect(data.mensaje).to.include('No se puede pasar de'));
+      pm.test('Formato uniforme de error', () => pm.expect(data).to.include.keys('timestamp', 'status', 'mensaje'));
+    language: text/javascript
+order: 10180

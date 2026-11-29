@@ -1,0 +1,37 @@
+$kind: http-request
+description: "CP-135 (paso 1) y CP-146: el Administrador pasa a EN_ATENCION la incidencia de prueba que registró Registrar Incidencias. Responde 200 con el estado nuevo y el historial, y la auditoría guarda CAMBIAR_ESTADO_INCIDENCIA sin el comentario. Escribe para siempre (el historial es de solo inserción): solo con --completo."
+url: "{{baseUrl}}/api/incidencias/{{idIncidenciaCorregir}}/estados"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "estadoNuevo": "EN_ATENCION",
+      "comentario": "Prueba CP-135: atención de la incidencia de prueba"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 200', () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      const id = pm.environment.get('idIncidenciaCorregir');
+      pm.test('Estado nuevo e historial', () => {
+        pm.expect(data.estadoAtencion.codigo).to.eql('EN_ATENCION');
+        const ultimo = data.historialEstados[data.historialEstados.length - 1];
+        pm.expect(ultimo.estadoAnterior.codigo).to.eql('REGISTRADA');
+        pm.expect(ultimo.comentario).to.eql('Prueba CP-135: atención de la incidencia de prueba');
+      });
+      pm.sendRequest({
+        url: pm.environment.get('baseUrl') + '/api/auditoria?accion=CAMBIAR_ESTADO_INCIDENCIA&periodo=HOY&page=0&size=20',
+        method: 'GET',
+        header: { Authorization: 'Bearer ' + pm.environment.get('token') },
+      }, (error, respuesta) => {
+        pm.test('Auditoría CAMBIAR_ESTADO_INCIDENCIA sin comentario', () => {
+          pm.expect(error).to.eql(null);
+          const registro = respuesta.json().contenido.find((r) => String(r.detalle && r.detalle.idIncidencia) === id);
+          pm.expect(registro, 'registro de auditoría del cambio').to.be.an('object');
+          pm.expect(registro.detalle).to.eql({ idIncidencia: Number(id), estadoAnterior: 'REGISTRADA', estadoNuevo: 'EN_ATENCION', resultado: null });
+        });
+      });
+    language: text/javascript
+order: 5030

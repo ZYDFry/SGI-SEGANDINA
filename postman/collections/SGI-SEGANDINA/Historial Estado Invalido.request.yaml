@@ -1,0 +1,14 @@
+$kind: http-request
+description: "CP-142: un estado que no existe (REABIERTA) en el filtro del historial responde 400 con el campo en detalles."
+url: "{{baseUrl}}/api/incidencias?estado=REABIERTA"
+method: GET
+queryParams:
+  estado: REABIERTA
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 400', () => pm.response.to.have.status(400));
+      const data = pm.response.json();
+      pm.test('Detalle en el campo estado', () => pm.expect(data.detalles.join(' ')).to.include('estado'));
+    language: text/javascript
+order: 10160

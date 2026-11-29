@@ -1,0 +1,15 @@
+$kind: http-request
+description: "CP-142: catálogo de estados del caso (RF-10) para el filtro estado. Cualquier rol con token; cuatro estados en el orden del flujo."
+url: "{{baseUrl}}/api/catalogos/estados-atencion"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 200', () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      pm.test('Cuatro estados en el orden del flujo', () => {
+        pm.expect(data.map((e) => e.codigo)).to.eql(['REGISTRADA', 'EN_ATENCION', 'RESUELTA', 'CERRADA']);
+        data.forEach((e) => pm.expect(e).to.include.keys('codigo', 'nombre', 'orden', 'pendiente'));
+      });
+    language: text/javascript
+order: 4200
