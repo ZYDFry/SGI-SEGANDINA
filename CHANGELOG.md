@@ -12,6 +12,54 @@ Formato de cada entrada:
 - Pendientes o problemas conocidos
 ```
 
+## [2026-11-29] RF-10 — backend de la gestión del caso
+- Qué se hizo:
+  - `POST /api/incidencias/{id}/estados` (Supervisor y Administrador; Vigilante 403):
+    - Bloquea la fila (`SELECT … FOR UPDATE`) y valida la transición con `EstadoAtencion`.
+    - Exige un comentario de 10 a 1000 caracteres (al reabrir es el motivo) y el resultado solo al resolver. Los
+      rechazos son 400 con el campo en `detalles`, y 404 si la incidencia no existe.
+    - Inserta en `incidencia_estado` con el estado actual como anterior. Si el trigger detecta un cambio simultáneo,
+      responde 400.
+    - Audita `CAMBIAR_ESTADO_INCIDENCIA` con `{idIncidencia, estadoAnterior, estadoNuevo, resultado}`, sin el comentario.
+  - `GET /api/incidencias/{id}`: detalle con el hecho, el estado actual, las acciones permitidas y el historial de
+    estados (sin DNI). Gerencia ve cualquiera; el Vigilante, solo las suyas (si no, 404). `SecurityConfig` evalúa
+    `/mias` y `/{id}` antes de `/**`.
+  - `GET /api/catalogos/estados-atencion`.
+  - Filtro `estado` (estado actual) en el historial, el dashboard y los reportes. Las filas del historial y de "Mis
+    incidencias" traen `estadoAtencion`. Sin el filtro, el volumen nunca depende del estado.
+  - `GET /api/dashboard/gestion`:
+    - Foto actual sin periodo: pendientes, sin atender, en atención, resueltas sin cerrar y antigüedad.
+    - Del periodo: cierres y reaperturas.
+    - De las incidencias del rango: medianas y promedio de horas y tasa de reapertura.
+  - La corrección por el autor solo procede en REGISTRADA (400 "La incidencia ya está en gestión"). Fuera de REGISTRADA,
+    `editableHasta` viene en `null`.
+  - Reportes:
+    - Columna "Estado actual". El Excel agrega "Fecha de resolución" y "Resultado", llenas solo si el caso sigue
+      resuelto o cerrado.
+    - El PDF muestra el filtro de estado y `EXPORTAR_REPORTE` guarda `estado`.
+  - Documentación:
+    - RF-10 nuevo en `docs/requerimientos_funcionales.md`, y actualizados RF-03, RF-04, RF-05, RF-06, RF-08 y la tabla
+      de roles.
+    - En `docs/plan_pruebas_integrales.md` §5.19, CP-146 se corrigió: la auditoría no repite el comentario.
+  - Postman: 10 peticiones nuevas, asociadas en `pruebas/casos.mjs`. Las rechazadas que no escriben corren en el modo de
+    lectura; "Cambiar Estado Incidencia" y "Corregir Incidencia En Gestion", solo con `--completo`.
+- Archivos clave:
+  - DTO: `backend/.../dto/request/TransicionEstadoRequest.java`,
+    `dto/response/{EstadoAtencionResponse,IncidenciaDetalleResponse,GestionKpisResponse}.java`.
+  - DAO: `dao/{GestionEstadisticasDao,GestionEstadisticasDaoImpl}.java`.
+  - Exportación: `export/FilaReporte.java`.
+  - Modificados: `IncidenciaServiceImpl`, `DashboardServiceImpl`, `ReporteServiceImpl`, `SecurityConfig`, `IncidenciaDao`,
+    `IncidenciaEstadisticasDaoImpl`, los exportadores.
+  - Tests: `GestionCasoServiceImplTest`, `GestionCasoControllerTest`, `GestionEstadisticasDaoTest`.
+- Cómo probarlo:
+  - `cd backend && .\mvnw.cmd -q verify` (369 tests).
+  - Después de ejecutar la migración v1.3 en Supabase: `cd pruebas && npm run newman`.
+- Pendientes:
+  - Ejecutar `docs/migraciones/v1.3_gestion_casos.sql` en Supabase y luego Newman, la consulta SQL de control de CP-143
+    y el paso 2 de CP-140.
+  - Frontend de la gestión del caso: modal de transición, detalle con historial, estado en "Mis incidencias" y filtro de
+    estado (CP-145 y CP-147).
+
 ## [2026-11-29] RF-10 — modelo de datos de la gestión del caso (base 1.3)
 - Qué se hizo:
   - Migración 1.2 → 1.3, en tres partes:

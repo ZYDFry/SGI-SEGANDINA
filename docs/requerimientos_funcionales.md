@@ -1,6 +1,6 @@
 # Requerimientos
 
-Fuente: SRS del Proyecto Integrador (RF-01 a RF-07, RNF-01 a RNF-05) más RF-08 definido en el diseño de BD y RF-09 (gestión de zonas) agregado en el diseño del sistema. Los campos de "Entradas", "Reglas" y "Criterios de aceptación" desarrollan lo que el SRS enuncia en una línea; lo marcado como (propuesto) es una decisión por confirmar.
+Fuente: SRS del Proyecto Integrador (RF-01 a RF-07, RNF-01 a RNF-05) más RF-08 definido en el diseño de BD, RF-09 (gestión de zonas) agregado en el diseño del sistema y RF-10 (gestión del caso) agregado después de la Fase 8. Los campos de "Entradas", "Reglas" y "Criterios de aceptación" desarrollan lo que el SRS enuncia en una línea; lo marcado como (propuesto) es una decisión por confirmar.
 
 ## Roles y permisos
 
@@ -14,6 +14,8 @@ Fuente: SRS del Proyecto Integrador (RF-01 a RF-07, RNF-01 a RNF-05) más RF-08 
 | Ver mis incidencias: las que registró uno mismo (RF-04) | Sí | No | Sí |
 | Ver dashboard y despliegue (RF-05, RF-07) | Sí | Sí | No |
 | Exportar reportes (RF-06) | Sí | Sí | No |
+| Ver el detalle de un caso con su historial de estados (RF-10) | Sí (cualquiera) | Sí (cualquiera) | Solo las que registró |
+| Cambiar el estado de un caso: atender, resolver, cerrar, reabrir (RF-10) | Sí | Sí | No |
 | Consultar auditoría (RF-08) | Sí | No | No |
 | Gestionar zonas, tipos de evento y niveles de gravedad (RF-09) | Sí | No | No |
 | Cambiar su propia contraseña | Sí | Sí | Sí |
@@ -24,8 +26,8 @@ usuarios. El Vigilante usa el formulario móvil y consulta solo las incidencias 
 
 El Administrador ve la misma información, más detallada por módulo y acción, en la pantalla "Roles y permisos"
 (`/roles-permisos`): una matriz de solo lectura con las condiciones que aplica el backend (zona asignada del
-Vigilante, plazo de corrección, solo Vigilantes activos al reasignar) y las funciones aún no construidas
-(gestión de casos) marcadas como "Planificado". No cambia la seguridad: la API sigue aplicando estos permisos en
+Vigilante, plazo de corrección, solo Vigilantes activos al reasignar) y las funciones cuya pantalla aún no está
+construida (gestión de casos: su API ya existe, ver RF-10) marcadas como "Planificado". No cambia la seguridad: la API sigue aplicando estos permisos en
 cada petición.
 
 ---
@@ -163,6 +165,9 @@ cada petición.
   - Solo el autor (`incidencia.id_usuario` = `sub` del token). Si la incidencia no existe o es de otro usuario → 404
     "La incidencia no existe" (la misma respuesta, para no revelar que existe).
   - Vencido el plazo → 400 "El plazo de corrección de 15 minutos terminó" (el número sale de la propiedad).
+  - Solo mientras el caso sigue en REGISTRADA (RF-10): si alguien ya lo pasó a EN_ATENCION o más allá → 400 "La
+    incidencia ya está en gestión", aunque siga dentro del plazo. La fila de la incidencia se bloquea durante la
+    corrección, así que una corrección y un cambio de estado simultáneos se aplican uno detrás del otro.
   - El Vigilante no puede cambiar la zona: `idZona` debe ser la zona de la incidencia (no la que tiene asignada hoy;
     si lo reasignaron durante el plazo, igual corrige la incidencia en su zona original) → si no, 400 "El Vigilante no
     puede cambiar la zona de la incidencia". El Administrador puede elegir cualquier zona activa.
@@ -191,6 +196,12 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
 | `idZona` | id | Solo incidencias de esa zona. |
 | `idNivelGravedad` | id | Solo incidencias de ese nivel. |
 | `idTipoEvento` | id | Solo incidencias de ese tipo. |
+| `estado` | `REGISTRADA`, `EN_ATENCION`, `RESUELTA`, `CERRADA` | Solo incidencias cuyo estado de atención **actual** es ese (RF-10). Otro valor → 400 `estado: valor no válido '…'`. |
+
+- **El volumen nunca depende del estado:** sin `estado`, el historial, el dashboard y los reportes cuentan todas las
+  incidencias del rango por `fecha_hora`, en cualquier estado y con cualquier resultado (una falsa alarma o un
+  duplicado siguen contando). Gestionar un caso no cambia cuántas incidencias hubo; solo el filtro `estado`, pedido
+  explícitamente, acota el volumen. `GET /api/dashboard/gestion` ignora `estado`, porque ya es el desglose por estado.
 
 - **Cómo se calculan los periodos** (con "hoy" según la hora de Lima): `HOY` = hoy; `ULTIMOS_7_DIAS` = hoy y los 6 días anteriores; `ULTIMOS_30_DIAS` = hoy y los 29 anteriores; `MES_ACTUAL` = del día 1 del mes a hoy; `ANIO_ACTUAL` = del 1 de enero a hoy.
 - **Límites del día:** se calculan en la zona horaria America/Lima sobre `fecha_hora`. La consulta usa el intervalo semiabierto `[desde 00:00, (hasta + 1 día) 00:00)` en hora de Lima, así que una incidencia de las 23:59:59 entra en su día y una de las 00:00:00 del día siguiente no.
@@ -207,9 +218,10 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
 
 - **Descripción:** listado general de incidencias con filtros.
 - **Endpoint:** `GET /api/incidencias` (Administrador y Supervisor; Vigilante recibe 403).
-- **Parámetros:** los filtros comunes (rango de fechas sobre `fecha_hora`, zona, nivel de gravedad y tipo de evento) más `page` (desde 0, por defecto 0) y `size` (por defecto 20, se acota entre 1 y 100).
+- **Parámetros:** los filtros comunes (rango de fechas sobre `fecha_hora`, zona, nivel de gravedad, tipo de evento y estado actual) más `page` (desde 0, por defecto 0) y `size` (por defecto 20, se acota entre 1 y 100).
 - **Reglas:** orden por `fecha_hora` descendente (a igual fecha, por id descendente, para que la paginación sea estable); paginación en servidor.
-- **Respuesta:** página con `contenido`, `pagina`, `tamano`, `totalElementos` y `totalPaginas`. Cada fila trae `idIncidencia`, `fechaHora`, `fechaRegistro`, `descripcion`, `zona`, `tipoEvento`, `nivelGravedad` y `usuario` (`idUsuario`, `dni`, `nombreCompleto`; nunca la contraseña).
+- **Respuesta:** página con `contenido`, `pagina`, `tamano`, `totalElementos` y `totalPaginas`. Cada fila trae `idIncidencia`, `fechaHora`, `fechaRegistro`, `descripcion`, `zona`, `tipoEvento`, `nivelGravedad`, `usuario` (`idUsuario`, `dni`, `nombreCompleto`; nunca la contraseña) y `estadoAtencion` (`codigo`, `nombre`, `orden`, `pendiente`; RF-10).
+- **Detalle del caso:** `GET /api/incidencias/{id}` devuelve el hecho, el estado actual y el historial de estados (ver RF-10).
 - **Columnas en pantalla:** Fecha, Zona, Tipo, Gravedad, Usuario (y descripción en el detalle).
 - **Criterios de aceptación:** sin filtros muestra los últimos 30 días; con filtros solo lo que cumple todos; los filtros vigentes son los que usa la exportación (RF-06).
 - **Filtros en la URL:** la pantalla lee y escribe los filtros comunes en la dirección (`/historial?periodo=ULTIMOS_7_DIAS&idZona=3`), con los mismos nombres que los query params de la API. Un enlace compartido o el botón "Ver en historial" del dashboard abren el historial con esos filtros; los valores no válidos se ignoran.
@@ -225,8 +237,9 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
   historial. Es solo lectura: no se audita.
 - **Respuesta:** página con el formato común. Cada fila trae `idIncidencia`, `fechaHora`, `fechaRegistro`,
   `descripcion`, `zona`, `tipoEvento`, `nivelGravedad` y `editableHasta` (hasta cuándo su autor puede corregirla:
-  `fecha_registro` más el plazo de corrección, en hora de Lima; `null` si el plazo ya venció; ver "Corrección por el
-  autor" en RF-03). No trae `usuario`, porque siempre es el propio.
+  `fecha_registro` más el plazo de corrección, en hora de Lima; `null` si el plazo ya venció o si el caso ya no está en
+  REGISTRADA; ver "Corrección por el autor" en RF-03) y `estadoAtencion` (RF-10). No trae `usuario`, porque siempre es
+  el propio.
 - **Pantalla:** `/incidencias/mias`, Mobile-First: tarjetas en el celular y tabla (Fecha, Zona, Tipo, Gravedad)
   desde 640 px, selector de periodo, paginación y "Ver detalle" con la descripción. Se llega desde "Mis incidencias"
   en el menú (y en la barra inferior del Vigilante) y desde "Ver mis incidencias" en la confirmación del registro.
@@ -244,6 +257,18 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
 | `GET /api/dashboard/incidencias-por-zona` | Lista `{id, nombre, total}` de las zonas con incidencias en el rango, de mayor a menor (gráfico de barras). |
 | `GET /api/dashboard/incidencias-por-tipo` | Igual, por tipo de evento (gráfico de anillo; en el diseño UI figura como "pastel"). |
 | `GET /api/dashboard/incidencias-por-tiempo` | Serie `{agrupacion, desde, hasta, puntos[{inicio, fin, total}]}`. |
+| `GET /api/dashboard/gestion` | Indicadores de la gestión del caso (RF-10); ver la tabla siguiente. Ignora el filtro `estado`. |
+
+- **Indicadores de gestión** (`GET /api/dashboard/gestion`), calculados desde el historial `incidencia_estado` y con
+  los tiempos medidos desde `fecha_registro`:
+
+| Campo | Qué cuenta | Alcance |
+|---|---|---|
+| `pendientesAhora`, `registradasSinAtender`, `enAtencion`, `resueltasSinCerrar` | Casos hoy en REGISTRADA + EN_ATENCION, en REGISTRADA, en EN_ATENCION y en RESUELTA. | Foto actual: todas las incidencias de cualquier fecha que cumplen zona, nivel y tipo (sin periodo). |
+| `antiguedadPendientes` | Pendientes por antigüedad: `MENOS_24H`, `DE_1_A_3_DIAS`, `DE_3_A_7_DIAS`, `MAS_7_DIAS` (`{tramo, etiqueta, total}`). | Igual que la foto actual. |
+| `cerradasEnPeriodo`, `reaperturasEnPeriodo` | Incidencias distintas pasadas a CERRADA y reaperturas (RESUELTA o CERRADA → EN_ATENCION) hechas dentro del rango. | Cambios de estado con fecha en el rango, de incidencias de cualquier fecha. |
+| `medianaHorasPrimeraAtencion`, `medianaHorasResolucion`, `promedioHorasResolucion` | Horas hasta el primer EN_ATENCION y hasta la primera RESUELTA (2 decimales; `null` sin datos). | Incidencias ocurridas en el rango. |
+| `tasaReapertura` | Proporción (0 a 1, 4 decimales) de las incidencias del rango resueltas alguna vez que se reabrieron; `null` si ninguna se resolvió. | Incidencias ocurridas en el rango. |
 
 - **Serie por tiempo:** parámetro opcional `agrupacion` = `DIA`, `SEMANA` o `MES`. Sin valor: `DIA` si el rango tiene hasta 31 días, `SEMANA` hasta 180 y `MES` si es mayor. Se devuelven todos los tramos del rango, también los que no tienen incidencias (con `total` 0). Las semanas van de lunes a domingo y los meses son calendario; el primer y el último tramo se recortan a `desde` y `hasta` (por ejemplo, del jueves 1 al domingo 4).
 - **Comparación con el periodo anterior:** la tarjeta "Incidencias del periodo" muestra "▲ n % vs. periodo anterior"
@@ -270,12 +295,12 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
 - **Respuesta:** 200 con el archivo como adjunto (`Content-Disposition: attachment; filename="incidencias_2026-10-24.xlsx"`). Tipo de contenido `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` o `application/pdf`. La fecha del nombre es la de generación, en hora de Lima. Los errores (400, 401, 403) se responden en JSON como el resto de la API.
 - **Reglas:**
   - Mismos filtros y mismo orden que RF-04 (`fecha_hora` descendente, luego id descendente).
-  - Columnas: N°, Fecha y hora (en hora de Lima, `dd/MM/yyyy HH:mm`), Zona, Tipo de evento, Gravedad, Registrado por (`DNI - nombre completo`) y Descripción.
+  - Columnas: N°, Fecha y hora (en hora de Lima, `dd/MM/yyyy HH:mm`), Zona, Tipo de evento, Gravedad, Estado actual (RF-10), Registrado por (`DNI - nombre completo`) y Descripción. El Excel agrega, después de "Estado actual", "Fecha de resolución" y "Resultado": la última vez que el caso pasó a RESUELTA y su resultado, solo si hoy está en RESUELTA o CERRADA (si se reabrió, quedan vacías).
   - Excel (Apache POI): una hoja "Incidencias" con la fila de encabezados en negrita, fija al desplazarse y con autofiltro; la fecha es una celda de fecha real (se puede ordenar y filtrar).
-  - PDF (OpenPDF): A4 horizontal con título "Reporte de incidencias", periodo aplicado con sus fechas (p. ej. `Periodo: Últimos 30 días (25/09/2026 al 24/10/2026)`), fecha y hora de generación, total de incidencias y la tabla, con los encabezados repetidos en cada página.
+  - PDF (OpenPDF): A4 horizontal con título "Reporte de incidencias", periodo aplicado con sus fechas (p. ej. `Periodo: Últimos 30 días (25/09/2026 al 24/10/2026)`), filtro de estado (`Estado: En atención` o `Estado: Todos`), fecha y hora de generación, total de incidencias y la tabla, con los encabezados repetidos en cada página.
   - Con cero resultados se genera el archivo con solo los encabezados (en el PDF también el título, el periodo y "Total de incidencias: 0").
   - Máximo 10 000 incidencias por reporte; si hay más responde 400 pidiendo acotar el periodo o los filtros.
-  - Se audita `EXPORTAR_REPORTE` con el detalle `{formato, periodo, desde, hasta, idZona, idNivelGravedad, idTipoEvento, totalRegistros}` (`desde`/`hasta` son las fechas ya resueltas del periodo; los filtros no enviados quedan en `null`). Si la petición es rechazada (400) no se audita.
+  - Se audita `EXPORTAR_REPORTE` con el detalle `{formato, periodo, desde, hasta, idZona, idNivelGravedad, idTipoEvento, estado, totalRegistros}` (`desde`/`hasta` son las fechas ya resueltas del periodo; los filtros no enviados quedan en `null`). Si la petición es rechazada (400) no se audita.
 - **Criterios de aceptación:** el archivo abre correctamente, trae solo lo filtrado y encabezados legibles; con cero resultados se genera un archivo con solo encabezados.
 
 ## RF-07 Control de despliegue (Prioridad: Alta)
@@ -324,9 +349,12 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
 - **Reglas:**
   - La tabla `auditoria` es solo inserción: ni el código ni los tests hacen UPDATE o DELETE.
   - Acciones: `LOGIN_OK`, `LOGIN_FALLIDO`, `CREAR_USUARIO`, `MODIFICAR_USUARIO`, `CAMBIAR_ESTADO_USUARIO`,
-    `CAMBIAR_CONTRASENA`, `RESTABLECER_CONTRASENA`, `REGISTRAR_INCIDENCIA`, `EDITAR_INCIDENCIA`, `EXPORTAR_REPORTE`, `CREAR_ZONA`,
-    `MODIFICAR_ZONA`, `CAMBIAR_ESTADO_ZONA`, `CREAR_TIPO_EVENTO`, `MODIFICAR_TIPO_EVENTO`,
-    `CAMBIAR_ESTADO_TIPO_EVENTO`, `MODIFICAR_NIVEL_GRAVEDAD`.
+    `CAMBIAR_CONTRASENA`, `RESTABLECER_CONTRASENA`, `REGISTRAR_INCIDENCIA`, `EDITAR_INCIDENCIA`,
+    `CAMBIAR_ESTADO_INCIDENCIA`, `EXPORTAR_REPORTE`, `CREAR_ZONA`, `MODIFICAR_ZONA`, `CAMBIAR_ESTADO_ZONA`,
+    `CREAR_TIPO_EVENTO`, `MODIFICAR_TIPO_EVENTO`, `CAMBIAR_ESTADO_TIPO_EVENTO`, `MODIFICAR_NIVEL_GRAVEDAD`.
+  - `CAMBIAR_ESTADO_INCIDENCIA` (RF-10, "Cambiar estado de incidencia") guarda `{idIncidencia, estadoAnterior,
+    estadoNuevo, resultado}` (`resultado` en `null` salvo al resolver). El comentario no se repite en la auditoría:
+    queda en el historial de estados del caso (`incidencia_estado`), que también es solo inserción.
   - `accion_realizada` es texto libre (`VARCHAR(60)`, sin restricción de valores en la BD); los valores válidos
     los define el enum `AccionAuditoria` del backend.
   - `detalle_cambio` (JSONB) guarda los valores antes y después cuando aplica. Ninguna acción guarda contraseñas
@@ -424,6 +452,75 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
   dos niveles intercambian su orden en la misma transacción y la auditoría lo registra en `intercambiadoCon`.
   Los formularios siguen usando `GET /api/catalogos/...`, que devuelve solo los activos.
 - **Criterios de aceptación:** crear, editar y activar/desactivar zonas; nombre duplicado devuelve error claro; sin filtros el listado muestra todas las zonas; con filtros solo las que cumplen todos; un Supervisor o Vigilante recibe 403.
+
+## RF-10 Gestión del caso (Prioridad: Alta)
+
+- **Descripción:** cada incidencia es un caso que la gerencia sigue hasta cerrarlo: quién lo atendió, cuándo se
+  resolvió, con qué resultado y si hubo que reabrirlo. Distingue lo pendiente de lo resuelto sin cambiar el volumen
+  de incidencias.
+- **Estados** (tabla fija `estado_atencion`, reflejada en el enum `EstadoAtencion`):
+
+| Código | Nombre | Orden | Pendiente |
+|---|---|---|---|
+| `REGISTRADA` | Registrada | 1 | Sí |
+| `EN_ATENCION` | En atención | 2 | Sí |
+| `RESUELTA` | Resuelta | 3 | No |
+| `CERRADA` | Cerrada | 4 | No |
+
+- **Transiciones permitidas** (las únicas; las mismas en el enum y en el CHECK `chk_inc_estado_transicion` de
+  `incidencia_estado`):
+
+| Desde | Hacia | Nota |
+|---|---|---|
+| REGISTRADA | EN_ATENCION | Alguien toma el caso. |
+| EN_ATENCION | RESUELTA | Exige resultado. |
+| RESUELTA | CERRADA | Cierre definitivo. |
+| RESUELTA | EN_ATENCION | Reapertura: el comentario es el motivo. |
+| CERRADA | EN_ATENCION | Reapertura: el comentario es el motivo. |
+
+  No existe el paso directo de REGISTRADA a RESUELTA ni ninguna vuelta a REGISTRADA. El estado inicial (REGISTRADA) lo
+  inserta la BD al registrar la incidencia.
+- **Resultados de la resolución** (enum `ResultadoResolucion`): `ATENDIDA`, `FALSA_ALARMA`, `DUPLICADA`, `DERIVADA`
+  (a otra entidad, como la PNP o el serenazgo). Se guardan en la fila de la resolución, así que una reapertura no los
+  borra. Sirven para separar en el análisis las falsas alarmas y los duplicados sin sacarlos del volumen.
+- **Roles:** el Supervisor y el Administrador hacen todas las transiciones; el Vigilante no cambia estados (403) y
+  solo ve el detalle de las incidencias que registró.
+- **Contrato:**
+
+| Endpoint | Roles | Respuesta |
+|---|---|---|
+| `POST /api/incidencias/{id}/estados` con `{ "estadoNuevo", "comentario", "resultado"? }` | Administrador, Supervisor | 200 con el detalle actualizado (como el `GET`). |
+| `GET /api/incidencias/{id}` | Administrador y Supervisor (cualquiera); Vigilante (solo las suyas) | 200 con `incidencia` (como una fila del historial), `estadoAtencion`, `accionesPermitidas` (`{estadoNuevo, esReapertura, requiereResultado, resultados[]}`; vacía para el Vigilante) e `historialEstados` (`{fechaHora, usuario{idUsuario, nombreCompleto}, estadoAnterior, estadoNuevo, comentario, resultado}`, del registro inicial al último cambio, sin DNI). |
+| `GET /api/catalogos/estados-atencion` | Cualquier rol con token | Los cuatro estados `{codigo, nombre, orden, pendiente}` en el orden del flujo. |
+| Parámetro `estado` en historial, dashboard y reportes | Los de cada endpoint | Ver "Rango de fechas y filtros comunes". |
+| `GET /api/dashboard/gestion` | Administrador, Supervisor | Indicadores de gestión (ver RF-05). |
+
+- **Reglas del cambio de estado, en este orden:**
+  - El usuario se toma del JWT (inactivo o inexistente → 401); el estado anterior no viaja en el cuerpo: es el actual.
+  - Cuerpo: `estadoNuevo` obligatorio; `comentario` obligatorio, no vacío y de hasta 1000 caracteres; un estado o
+    resultado que no existe → 400 (cuerpo no válido). Avisos por campo en `detalles`.
+  - Incidencia inexistente → 404 "La incidencia no existe".
+  - Se bloquea la fila de la incidencia (`SELECT … FOR UPDATE`) hasta terminar: dos cambios simultáneos sobre el mismo
+    caso se aplican uno detrás del otro, y el segundo ve el estado que dejó el primero.
+  - Transición no permitida → 400 "No se puede pasar de Registrada a Resuelta; desde Registrada solo se puede pasar a
+    En atención".
+  - Comentario de menos de 10 caracteres sin contar los espacios de los extremos → 400 con
+    `comentario: el comentario debe tener al menos 10 caracteres` (al reabrir: "el motivo de la reapertura …"). Se
+    guarda sin esos espacios.
+  - Pasar a RESUELTA sin resultado → 400 `resultado: es obligatorio al pasar a Resuelta`; resultado en otra transición
+    → 400 `resultado: solo se indica al pasar a Resuelta`.
+  - Se inserta la fila en `incidencia_estado` con el estado actual como anterior. Un trigger de la BD verifica que ese
+    estado siga siendo el actual y copia el nuevo a `incidencia.estado_atencion`; si otro usuario lo cambió entre medio
+    → 400 "El estado de la incidencia cambió mientras se guardaba; actualice e intente de nuevo".
+  - Se audita `CAMBIAR_ESTADO_INCIDENCIA` con `{idIncidencia, estadoAnterior, estadoNuevo, resultado}`, sin el
+    comentario. Un cambio rechazado no guarda ni audita nada.
+- **Efectos en otros requerimientos:** la corrección por el autor (RF-03) solo procede en REGISTRADA; el historial y
+  "Mis incidencias" (RF-04) muestran el estado actual; el dashboard (RF-05) suma los indicadores de gestión; los
+  reportes (RF-06) agregan el estado y, en Excel, la resolución vigente; la auditoría (RF-08) registra cada cambio.
+- **Criterios de aceptación:** las cinco transiciones permitidas responden 200 y quedan en el historial en orden con
+  su autor, fecha y comentario; cualquier otra combinación responde 400 sin cambiar nada; sin comentario o sin
+  resultado al resolver responde 400 con el campo; el Vigilante recibe 403 al cambiar estados y 404 al pedir el
+  detalle de una incidencia ajena; gestionar un caso no cambia el volumen del dashboard sin filtro `estado`.
 
 ---
 

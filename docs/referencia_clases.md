@@ -1672,3 +1672,63 @@ Este paso agrega la migración, las entidades, el DAO y sus pruebas. Todavía no
 - Después, levantar el backend con el perfil `local` y registrar una incidencia desde el formulario. En la base,
   `SELECT estado_atencion FROM incidencia ORDER BY id_incidencia DESC LIMIT 1` debe dar `REGISTRADA`, y debe existir
   su fila en `incidencia_estado`.
+
+## RF-10 — backend de la gestión del caso
+
+El Supervisor y el Administrador llevan cada incidencia por REGISTRADA → EN_ATENCION → RESUELTA → CERRADA (y la
+reabren a EN_ATENCION) con `POST /api/incidencias/{id}/estados`, con comentario obligatorio y resultado al resolver.
+Cada cambio bloquea la fila, se valida contra el enum `EstadoAtencion`, se inserta en `incidencia_estado` y se audita.
+El detalle del caso (`GET /api/incidencias/{id}`) muestra el historial de estados; el historial, el dashboard y los
+reportes aceptan el filtro `estado`, y `GET /api/dashboard/gestion` calcula los indicadores de gestión. Sin cambios en
+la base (usa el modelo 1.3).
+
+### Backend (`backend/src/main/java/com/segandina/sgi/`)
+
+| Clase | Responsabilidad | Métodos públicos principales |
+|---|---|---|
+| `dto/request/TransicionEstadoRequest` (nuevo) | Cuerpo del cambio de estado. | Record `{estadoNuevo, comentario, resultado}`: `@NotNull` en el estado, `@NotBlank` y `@Size(max = 1000)` en el comentario. |
+| `dto/request/IncidenciaFiltro` (modificado) | Filtros comunes. | Nuevo componente `estado` (`EstadoAtencion`; un valor no válido da 400). |
+| `dto/response/EstadoAtencionResponse` (nuevo) | Estado para el catálogo, las filas y el detalle. | `desde(EstadoAtencion)` → `{codigo, nombre, orden, pendiente}` o `null`; `todos()` → los cuatro en el orden del flujo. |
+| `dto/response/IncidenciaDetalleResponse` (nuevo) | Detalle del caso. | `de(incidencia, estadoActual, puedeGestionar, historial)` → `{incidencia, estadoAtencion, accionesPermitidas, historialEstados}`. Records internos `Accion {estadoNuevo, esReapertura, requiereResultado, resultados}`, `ResultadoResponse`, `CambioEstado.desde(IncidenciaEstado)` y `UsuarioCambio {idUsuario, nombreCompleto}` (sin DNI). |
+| `dto/response/GestionKpisResponse` (nuevo) | Indicadores de gestión. | Record con la foto actual, los eventos del periodo, medianas, promedio, `tasaReapertura` y `antiguedadPendientes` (`TramoAntiguedad {tramo, etiqueta, total}`). |
+| `dto/response/IncidenciaHistorialResponse`, `MiIncidenciaResponse` (modificados) | Filas del historial y de "Mis incidencias". | Nuevo campo `estadoAtencion`. |
+| `dao/IncidenciaDao` (modificado) | DAO de incidencias. | `findParaGestion(id)` con `@Lock(PESSIMISTIC_WRITE)` (`SELECT … FOR UPDATE`); `findConRelacionesByIdIncidencia(id)` con zona, tipo, nivel y usuario; `conFiltros` aplica `estado`. Extiende además `GestionEstadisticasDao`. |
+| `dao/IncidenciaEstadisticasDaoImpl` (modificado) | Conteos del dashboard. | Aplica `estado` (texto en SQL nativo, enum en JPQL); `filtrosCatalogo(...)` (paquete) arma zona, nivel y tipo para reutilizarlo. |
+| `dao/GestionEstadisticasDao` + `Impl` (nuevos) | Consultas de gestión, nativas y portables a H2. | `fotoActual(filtro, ahora)` → `FotoGestion` (conteos por estado actual y tramos de antigüedad de los pendientes, sin periodo); `eventosEnRango(rango, filtro)` → `EventosGestion` (cierres distintos y reaperturas con fecha en el rango); `tiemposDeCasos(rango, filtro)` → `List<TiemposCaso>` (registro, primera atención, primera resolución y reaperturas de cada incidencia del rango). Ninguna aplica `estado`. |
+| `dao/IncidenciaEstadoDao` (modificado) | Historial de estados. | `buscarResoluciones(ids)` → filas `[idIncidencia, fechaHora, resultado]` de los pasos a RESUELTA, en orden cronológico. |
+| `model/AccionAuditoria` (modificado) | Acciones auditadas. | `CAMBIAR_ESTADO_INCIDENCIA` ("Cambiar estado de incidencia"). |
+| `service/IncidenciaService` + `impl/IncidenciaServiceImpl` (modificados) | Lógica de incidencias. | `cambiarEstado(id, request, idUsuario)` y `obtenerDetalle(id, idUsuario)` → `IncidenciaDetalleResponse` (el Vigilante solo ve las suyas; si no, 404). Constantes `INCIDENCIA_EN_GESTION`, `MIN_COMENTARIO`, `ESTADO_CAMBIO_CONCURRENTE`, `RESULTADO_OBLIGATORIO`, `RESULTADO_SOLO_AL_RESOLVER`; `transicionNoPermitida(actual, nuevo)` y `comentarioCorto(reapertura)` arman los mensajes. `corregir` ahora bloquea la fila y exige REGISTRADA; `buscarPropias` deja `editableHasta` en `null` fuera de REGISTRADA. |
+| `service/DashboardService` + `impl/DashboardServiceImpl` (modificados) | Dashboard. | `gestion(filtro)` → `GestionKpisResponse`: combina las tres consultas y calcula en Java medianas y promedio (2 decimales), tasa de reapertura (4 decimales) y tramos; `mediana(valores)` (paquete) → mediana o `null`. |
+| `service/CatalogoService` + `impl` (modificados) | Catálogos. | `listarEstadosAtencion()` → `EstadoAtencionResponse.todos()`. |
+| `service/impl/ReporteServiceImpl` (modificado) | Reportes. | Agrega a cada fila su resolución vigente (última RESUELTA si hoy está en RESUELTA o CERRADA, en bloques de 1000 ids) y audita `estado` en `EXPORTAR_REPORTE`. |
+| `export/FilaReporte` (nuevo); `DatosReporte`, `ColumnasReporte`, `ExcelExportador`, `PdfExportador` (modificados) | Contenido y formato de los archivos. | `FilaReporte {incidencia, fechaResolucion, resultado}` y `sinResolucion(...)`; `DatosReporte` suma `estado`; columna "Estado actual" en ambos, y en Excel "Fecha de resolución" y "Resultado" (`ENCABEZADOS_EXCEL`); el PDF imprime "Estado: …". |
+| `controller/IncidenciaController`, `DashboardController`, `CatalogoController` (modificados) | Endpoints. | `GET /api/incidencias/{id}`, `POST /api/incidencias/{id}/estados` (`@Valid`), `GET /api/dashboard/gestion`, `GET /api/catalogos/estados-atencion`. |
+| `config/SecurityConfig` (modificado) | Reglas por rol. | En este orden: `POST /api/incidencias/*/estados` → Administrador y Supervisor; `GET /api/incidencias/mias` → Administrador y Vigilante; `GET /api/incidencias/*` → los tres roles; `GET /api/incidencias/**` → Administrador y Supervisor. |
+
+### Flujo: el Supervisor resuelve un caso en atención
+
+1. `POST /api/incidencias/41/estados` con `{"estadoNuevo":"RESUELTA","comentario":"Se verificó la puerta","resultado":"ATENDIDA"}`.
+2. `SecurityConfig` aplica `POST /api/incidencias/*/estados` (Supervisor permitido); `@Valid` revisa el cuerpo.
+3. `IncidenciaController.cambiarEstado` toma el id de `jwt.getSubject()` y delega en `IncidenciaServiceImpl.cambiarEstado` (transaccional).
+4. `UsuarioDao.findById` (activo) e `IncidenciaDao.findParaGestion(41)`: `SELECT … FOR UPDATE` bloquea la fila hasta el commit.
+5. `EN_ATENCION.puedePasarA(RESUELTA)`; comentario recortado de al menos 10 caracteres; resultado presente porque se resuelve.
+6. `IncidenciaEstadoDao.save(new IncidenciaEstado(inc, EN_ATENCION, RESUELTA, ATENDIDA, comentario, supervisor))` → `INSERT INTO incidencia_estado`. El trigger `trg_inc_estado_aplicar` comprueba que el estado actual siga siendo EN_ATENCION y copia RESUELTA a `incidencia.estado_atencion`; los CHECK validan el par, el resultado y el comentario.
+7. `AuditoriaService.registrar(CAMBIAR_ESTADO_INCIDENCIA, {idIncidencia: 41, estadoAnterior: "EN_ATENCION", estadoNuevo: "RESUELTA", resultado: "ATENDIDA"})` en la misma transacción.
+8. Se lee el historial de estados y se responde 200 con `IncidenciaDetalleResponse` y el estado nuevo explícito (la entidad en memoria aún tiene el anterior, porque el UPDATE lo hizo el trigger).
+
+### Cómo probar
+
+- `cd backend && .\mvnw.cmd -q verify` (369 tests):
+  - `GestionCasoServiceImplTest`: las 16 combinaciones de estados (solo las 5 del CHECK pasan), comentario corto en
+    cada transición, resultado obligatorio y prohibido, reapertura, concurrencia (fila ya cambiada y error del
+    trigger), auditoría sin comentario, detalle por rol.
+  - `GestionCasoControllerTest`: 200 de Supervisor y Administrador, 403 del Vigilante, 401, 400 por campo, estado o
+    resultado desconocido, 404, orden de los matchers (`/mias` antes de `/{id}`) y filtro `estado` del historial.
+  - `GestionEstadisticasDaoTest` (H2): foto actual, eventos del rango, tiempos, filtro `estado` en los conteos,
+    bloqueo y resoluciones. `DashboardServiceImplTest`, `DashboardControllerTest`, `ReporteServiceImplTest`,
+    `ExcelExportadorTest`, `PdfExportadorTest`, `CatalogoServiceImplTest` e `IncidenciaServiceImplTest` cubren el resto.
+- Después de ejecutar `docs/migraciones/v1.3_gestion_casos.sql` en Supabase, `cd pruebas && npm run newman` corre
+  "Catalogo Estados Atencion", "Historial Por Estado", "Historial Estado Invalido", "Incidencia Detalle", "Cambiar
+  Estado Destino Invalido", "Cambiar Estado Sin Comentario", "Cambiar Estado Vigilante" (con `E2E_VIGILANTE_*`) y
+  "Dashboard Gestion", que no escriben. "Cambiar Estado Incidencia" y "Corregir Incidencia En Gestion" solo corren con
+  `--completo`, porque el historial de estados no se puede deshacer.

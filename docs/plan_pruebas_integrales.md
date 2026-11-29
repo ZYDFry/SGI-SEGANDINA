@@ -12,9 +12,10 @@ trabajando con todas sus piezas juntas: frontend Next.js, API Spring Boot y base
 El plan define los casos de prueba (`CP-xx`), cómo se ejecutan, qué evidencia deja cada uno y cuándo se considera
 terminada la etapa de pruebas.
 
-RF-01 a RF-09 están construidos (Fases 1 a 8). Para lo que sigue, el plan deja los casos **diseñados** en estado
-"Pendiente": la gestión del caso (RF-10), la asignación temporal de vigilantes y las pruebas de humo en producción
-después del despliegue (Fase 9). Se ejecutan cuando la función exista o el sistema esté desplegado.
+RF-01 a RF-09 están construidos (Fases 1 a 8) y el backend de RF-10 (gestión del caso) también: sus casos de API
+se ejecutaron con JUnit y sus pantallas siguen pendientes. Para lo que sigue, el plan deja los casos **diseñados** en
+estado "Pendiente": la asignación temporal de vigilantes y las pruebas de humo en producción después del despliegue
+(Fase 9). Se ejecutan cuando la función exista o el sistema esté desplegado.
 
 ### 1.2 Alcance
 
@@ -29,7 +30,7 @@ después del despliegue (Fase 9). Se ejecutan cuando la función exista o el sis
 | RF-07 Control de despliegue | Vigilantes activos por zona desde la vista `v_despliegue_por_zona`, carga por zona, pantalla de cada zona y reasignación. |
 | RF-08 Auditoría | Registro de cada acción, consulta con filtros, inmutabilidad (triggers, privilegios de `app_sgi`, RLS). |
 | RF-09 Zonas y catálogos | Zonas, tipos de evento y niveles de gravedad: alta, edición, baja lógica, búsqueda. |
-| RF-10 Gestión del caso (diseñado) | Estados del caso (REGISTRADA, EN_ATENCION, RESUELTA, CERRADA), reapertura, permisos, filtros y KPI de gestión. Casos en "Pendiente" (sección 5.19). |
+| RF-10 Gestión del caso | Estados del caso (REGISTRADA, EN_ATENCION, RESUELTA, CERRADA), reapertura, permisos, filtros y KPI de gestión. Backend ejecutado con JUnit; pantallas pendientes (sección 5.19). |
 | Asignación temporal de vigilantes (diseñado) | Cobertura de otra zona por un periodo, con vencimiento automático. Casos en "Pendiente" (sección 5.20). |
 | RNF-01 Seguridad y trazabilidad | Endpoints protegidos, contraseña nunca expuesta, auditoría inmutable, CORS. |
 | RNF-03 Usabilidad | Mobile-First en el formulario del vigilante, escritorio en las pantallas de gerencia. |
@@ -119,9 +120,9 @@ Cómo correrla:
 | Usabilidad (RNF-03) | Formulario del vigilante usable con una mano a 360 px; pantallas de gerencia en escritorio y utilizables en tablet. | Revisión manual con la vista móvil de DevTools y en un celular real. |
 
 Todas las pantallas de RF-01 a RF-09 existen (login, cambio de contraseña, registro, Mis incidencias, dashboard,
-pantalla de zona, historial, auditoría, personal, catálogos y roles y permisos). Los casos de RF-10, de la asignación
-temporal y de producción están diseñados y quedan en "Pendiente" hasta que la función exista o el sistema esté
-desplegado (secciones 5.19 a 5.21).
+pantalla de zona, historial, auditoría, personal, catálogos y roles y permisos). Los casos de API de RF-10 se ejecutaron con
+JUnit (sección 5.19); los de sus pantallas, de la asignación temporal y de producción quedan pendientes hasta que la
+función exista o el sistema esté desplegado (secciones 5.19 a 5.21).
 
 ## 4. Criterios de entrada y salida
 
@@ -144,7 +145,7 @@ desplegado (secciones 5.19 a 5.21).
 
 `Pendiente` (sin ejecutar; incluye los casos diseñados de funciones aún no construidas o del entorno desplegado) ·
 `Aprobado` · `Fallido` (se registra un defecto) · `Bloqueado` (no se pudo ejecutar) · `Planificado` (depende de una
-pantalla aún no construida; hoy ningún caso está en este estado).
+pantalla aún no construida, como CP-145 y CP-147 de la gestión del caso).
 
 ## 5. Casos de prueba
 
@@ -475,30 +476,39 @@ CP-123, CP-124, CP-127, entre otros).
 | CP-133 | RF-01, RF-02 | E2E | Sesión de Administrador; ventana de 1366 × 768. | 1. En el menú lateral, pulsar "Roles y permisos" (grupo Administración). 2. Revisar los módulos y las columnas. 3. Revisar las celdas de Registrar incidencia, Reasignar zona, Mis incidencias, Auditoría y Gestión de casos. 4. Reducir la ventana a 360 × 740. | — | 1: abre `/roles-permisos` con la opción marcada (`aria-current="page"`) y el aviso "Solo informativo". 2: 11 módulos, cada uno con las columnas Acción, Administrador, Supervisor y Vigilante. 3: Supervisor "No" en registrar; Vigilante "Con condición — Solo en su zona asignada…"; Supervisor "Con condición" y Vigilante "No" en reasignar; Vigilante "Sí" en mis incidencias; Supervisor "No" en auditoría; "Planificado" para los tres roles en gestión de casos. 4: tarjetas por acción en lugar de tablas, sin desplazamiento horizontal. | Playwright, 29/11/2026: 1 de 1 pruebas aprobadas. Automatizado: completo (la pantalla no llama a la API). | Aprobado | CP-133_matriz_roles.png, CP-133_matriz_roles_360.png |
 | CP-134 | RF-01 | SEG | Sesiones de Supervisor y de Vigilante. | 1. Revisar el menú de cada rol. 2. Escribir `/roles-permisos` en la barra de direcciones. | — | 1: no aparece "Roles y permisos". 2: el Supervisor vuelve a `/dashboard` y el Vigilante a `/incidencias/nueva`; la matriz no se muestra. | Playwright, 29/11/2026: 2 de 2 pruebas aprobadas (Supervisor y Vigilante). Automatizado: completo. | Aprobado | CP-134_supervisor_sin_roles.png |
 
-### 5.19 Gestión del caso (RF-10, diseñado)
+### 5.19 Gestión del caso (RF-10)
 
-Casos diseñados para la gestión del caso, que aún no está construida; quedan en "Pendiente" y se ejecutan cuando
-exista. Modelo de estados: **REGISTRADA → EN_ATENCION → RESUELTA → CERRADA**. Reabrir lleva un caso RESUELTO o
-CERRADO a EN_ATENCION y exige un motivo. Toda transición exige un comentario y pasar a RESUELTA exige además un
-resultado. Gestionan el Supervisor y el Administrador; el Vigilante no cambia estados. Cada transición se guarda en
-un historial de estados de solo inserción y se audita. Los nombres de endpoints y columnas son orientativos hasta el
-diseño de RF-10.
+Modelo de estados: **REGISTRADA → EN_ATENCION → RESUELTA → CERRADA**. Reabrir lleva un caso RESUELTO o CERRADO a
+EN_ATENCION y el comentario es el motivo. Toda transición exige un comentario de 10 a 1000 caracteres y pasar a
+RESUELTA exige además un resultado (ATENDIDA, FALSA_ALARMA, DUPLICADA o DERIVADA). Gestionan el Supervisor y el
+Administrador; el Vigilante no cambia estados. Cada transición se guarda en `incidencia_estado` (solo inserción) y se
+audita con `CAMBIAR_ESTADO_INCIDENCIA`.
+
+Endpoints: `POST /api/incidencias/{id}/estados` (`{estadoNuevo, comentario, resultado?}`), `GET /api/incidencias/{id}`
+(detalle con historial de estados), `GET /api/catalogos/estados-atencion`, parámetro `estado` en el historial, el
+dashboard y los reportes, y `GET /api/dashboard/gestion`.
+
+El backend se ejecutó el 29/11/2026 con JUnit (`.\mvnw.cmd verify`, 369 pruebas aprobadas): servicio con DAO simulados
+(`GestionCasoServiceImplTest`), API con la seguridad real (`GestionCasoControllerTest`, `DashboardControllerTest`) y
+consultas contra H2 (`GestionEstadisticasDaoTest`). La migración `docs/migraciones/v1.3_gestion_casos.sql` aún no está
+en Supabase, así que las peticiones de Newman de estos casos (colección Postman) y las comprobaciones en SQL quedan
+para después de ejecutarla. CP-145 y CP-147 dependen de las pantallas, que todavía no existen.
 
 | ID | RF | Tipo | Precondición | Pasos | Datos de prueba | Resultado esperado | Resultado obtenido | Estado | Evidencia |
 |---|---|---|---|---|---|---|---|---|---|
-| CP-135 | RF-10 | API | Token de Supervisor; incidencia en REGISTRADA. | 1. Pasar a EN_ATENCION con comentario. 2. Pasar a RESUELTA con comentario y resultado. 3. Pasar a CERRADA con comentario. 4. Consultar el historial de estados. | Comentarios y resultado de prueba. | 1 a 3: 200 con el estado nuevo. 4: tres filas en orden, cada una con estado anterior, estado nuevo, autor (del token), fecha y comentario. | | Pendiente | — |
-| CP-136 | RF-10 | API | Token de Supervisor; incidencias en distintos estados. | 1. REGISTRADA → RESUELTA. 2. REGISTRADA → CERRADA. 3. EN_ATENCION → REGISTRADA. 4. CERRADA → RESUELTA. 5. Estado desconocido. | — | 400 en todos, con un mensaje que indica la transición no permitida; el estado y el historial no cambian. | | Pendiente | — |
-| CP-137 | RF-10 | API | Token de Supervisor; incidencia en EN_ATENCION. | 1. Pasar a RESUELTA sin comentario. 2. Con comentario y sin resultado. 3. Comentario de solo espacios. 4. Comentario o resultado por encima del máximo. | — | 400 con `detalles` por campo; no se guarda nada. El frontend muestra los mismos avisos debajo de cada campo antes de enviar. | | Pendiente | — |
-| CP-138 | RF-10 | API | Token de Supervisor; incidencias en RESUELTA y en CERRADA. | 1. Reabrir sin motivo. 2. Reabrir con motivo. 3. Reabrir una en EN_ATENCION. | Motivo de prueba. | 1: 400. 2: 200, el caso vuelve a EN_ATENCION y el historial guarda el motivo. 3: 400 (solo se reabre lo resuelto o cerrado). | | Pendiente | — |
-| CP-139 | RF-10 | SEG | Tokens de los tres roles. | 1. Cambiar el estado como Administrador. 2. Como Supervisor. 3. Como Vigilante (aunque sea el autor). 4. Sin token. | — | 1 y 2: 200. 3: 403 "No tiene permisos para esta operación". 4: 401. | | Pendiente | — |
-| CP-140 | RF-10, RNF-01 | SEG | Historial de estados con filas. | 1. Revisar que el DAO del historial no exponga métodos de borrado ni de actualización. 2. En SQL, como `app_sgi`, intentar UPDATE y DELETE sobre la tabla del historial. | — | 1: el DAO extiende `Repository` sin `delete`. 2: la BD rechaza ambas operaciones (privilegios o trigger, como en `auditoria`). | | Pendiente | — |
-| CP-141 | RF-10, RF-05 | API | Dashboard con un periodo fijo. | 1. Anotar los KPI y los conteos por zona y tipo. 2. Resolver y cerrar una incidencia del periodo. 3. Repetir la consulta. | — | Los KPI de volumen y los conteos son iguales antes y después: gestionar un caso no cambia cuántas incidencias hubo. | | Pendiente | — |
-| CP-142 | RF-10, RF-04, RF-05, RF-06 | API | Incidencias en los cuatro estados. | 1. Historial con `estado=EN_ATENCION`. 2. Dashboard con el mismo filtro. 3. Excel y PDF con el mismo filtro. 4. Estado no válido. | — | 1 a 3: solo las del estado pedido; los reportes incluyen la columna Estado. 4: 400 en `estado`. Sin filtro, todas. | | Pendiente | — |
-| CP-143 | RF-10, RF-05 | API | Incidencias en distintos estados con fechas conocidas. | 1. Consultar los KPI de gestión del periodo. | — | Abiertas (REGISTRADA y EN_ATENCION), en atención, resueltas y tiempo medio de resolución (registro → RESUELTA), calculados en hora de Lima. Coinciden con una consulta SQL de control. | | Pendiente | — |
-| CP-144 | RF-10, RF-03 | API | Incidencia propia registrada hace 5 minutos, ya pasada a EN_ATENCION. | 1. El autor intenta corregirla (`PUT /api/incidencias/{id}`). | — | 400: solo se corrige en REGISTRADA, aunque siga dentro de los 15 minutos. En Mis incidencias no aparece el botón "Corregir". | | Pendiente | — |
-| CP-145 | RF-10, RF-04 | E2E | Sesión de Vigilante con incidencias en distintos estados. | 1. Abrir Mis incidencias. | — | Cada incidencia muestra su estado con texto (no solo color), en tarjetas y en la tabla. | | Pendiente | — |
-| CP-146 | RF-10, RF-08 | API | Transiciones de CP-135 y CP-138. | 1. `GET /api/auditoria` filtrado por la acción de cambio de estado. | — | Una fila por transición con `{idIncidencia, antes: {estado}, despues: {estado}}`, comentario y, al reabrir, el motivo. | | Pendiente | — |
-| CP-147 | RF-10 | E2E | Sesiones de Supervisor y de Vigilante. | 1. El Supervisor abre el caso desde el historial, lo pasa a EN_ATENCION y luego a RESUELTA con comentario y resultado. 2. El Vigilante autor abre Mis incidencias. | — | 1: el modal valida los campos obligatorios, guarda y el historial muestra el estado nuevo. 2: ve el estado RESUELTA. | | Pendiente | — |
+| CP-135 | RF-10 | API | Token de Supervisor; incidencia en REGISTRADA. | 1. Pasar a EN_ATENCION con comentario. 2. Pasar a RESUELTA con comentario y resultado. 3. Pasar a CERRADA con comentario. 4. Consultar el historial de estados. | Comentarios y resultado de prueba. | 1 a 3: 200 con el estado nuevo. 4: `GET /api/incidencias/{id}` devuelve el registro inicial y las tres transiciones en orden, cada una con estado anterior, estado nuevo, autor (del token, con nombre y sin DNI), fecha, comentario y, al resolver, el resultado. | JUnit, 29/11/2026: aprobado (las cinco transiciones válidas guardan el estado actual como anterior y al usuario del token; el detalle trae el historial en orden y las acciones permitidas). Newman ("Incidencia Detalle", lectura; "Cambiar Estado Incidencia", `--completo`) pendiente de la migración. | Aprobado | GestionCasoServiceImplTest, GestionCasoControllerTest |
+| CP-136 | RF-10 | API | Token de Supervisor; incidencias en distintos estados. | 1. REGISTRADA → RESUELTA. 2. REGISTRADA → CERRADA. 3. EN_ATENCION → REGISTRADA. 4. CERRADA → RESUELTA. 5. Estado desconocido (`EN_REVISION`). | — | 1 a 4: 400 "No se puede pasar de … a …; desde … solo se puede pasar a …"; el estado y el historial no cambian. 5: 400 (el cuerpo no es válido). | JUnit, 29/11/2026: aprobado. Se probaron las 16 combinaciones de estados: las 5 del CHECK `chk_inc_estado_transicion` pasan y las 11 restantes dan 400 sin guardar ni auditar; `EstadoAtencionTest` verifica que el enum y el CHECK tengan los mismos pares. Newman ("Cambiar Estado Destino Invalido", no escribe) pendiente de la migración. | Aprobado | GestionCasoServiceImplTest, EstadoAtencionTest |
+| CP-137 | RF-10 | API | Token de Supervisor; incidencia en EN_ATENCION. | 1. Pasar a RESUELTA sin comentario. 2. Con comentario y sin resultado. 3. Comentario de solo espacios o de menos de 10 caracteres. 4. Comentario de más de 1000 caracteres. 5. Resultado en una transición que no es la resolución. 6. Resultado que no existe. | — | 1 a 5: 400 con `detalles` por campo (`comentario: …`, `resultado: …`); no se guarda nada. 6: 400 (el cuerpo no es válido). El frontend mostrará los mismos avisos debajo de cada campo antes de enviar. | JUnit, 29/11/2026: aprobado (comentario corto en las 5 transiciones, sin resultado al resolver, resultado fuera de la resolución, 1001 caracteres, resultado `OTRO`). Newman ("Cambiar Estado Sin Comentario", no escribe) pendiente de la migración. | Aprobado | GestionCasoServiceImplTest, GestionCasoControllerTest |
+| CP-138 | RF-10 | API | Token de Supervisor; incidencias en RESUELTA y en CERRADA. | 1. Reabrir sin motivo. 2. Reabrir con motivo. 3. Reabrir una en EN_ATENCION. | Motivo de prueba. | 1: 400 "el motivo de la reapertura debe tener al menos 10 caracteres". 2: 200, el caso vuelve a EN_ATENCION y el historial guarda el motivo. 3: 400 (solo se reabre lo resuelto o cerrado). | JUnit, 29/11/2026: aprobado (reabrir desde RESUELTA y desde CERRADA, motivo corto y EN_ATENCION → EN_ATENCION). | Aprobado | GestionCasoServiceImplTest |
+| CP-139 | RF-10 | SEG | Tokens de los tres roles. | 1. Cambiar el estado como Administrador. 2. Como Supervisor. 3. Como Vigilante (aunque sea el autor). 4. Sin token. | — | 1 y 2: 200. 3: 403 "No tiene permisos para esta operación". 4: 401. | JUnit, 29/11/2026: aprobado con la seguridad real (MockMvc). Newman ("Cambiar Estado Vigilante", no escribe) pendiente de la migración. | Aprobado | GestionCasoControllerTest |
+| CP-140 | RF-10, RNF-01 | SEG | Historial de estados con filas. | 1. Revisar que el DAO del historial no exponga métodos de borrado ni de actualización. 2. En SQL, como `app_sgi`, intentar UPDATE y DELETE sobre la tabla del historial. | — | 1: el DAO extiende `Repository` sin `delete`. 2: la BD rechaza ambas operaciones (privilegios o trigger, como en `auditoria`). | 29/11/2026: paso 1 verificado (`IncidenciaEstadoDao` extiende `Repository` y solo expone `save` y consultas). El paso 2 no se pudo ejecutar: la migración v1.3 aún no está en Supabase. | Bloqueado | IncidenciaEstadoDao.java |
+| CP-141 | RF-10, RF-05 | API | Dashboard con un periodo fijo. | 1. Anotar los KPI y los conteos por zona y tipo. 2. Resolver y cerrar una incidencia del periodo. 3. Repetir la consulta. | — | Los KPI de volumen y los conteos son iguales antes y después: gestionar un caso no cambia cuántas incidencias hubo. | JUnit con H2, 29/11/2026: aprobado (sin `estado`, el conteo del rango incluye las incidencias en los cuatro estados; el volumen se cuenta por `fecha_hora` y nunca filtra por estado ni por resultado). | Aprobado | GestionEstadisticasDaoTest |
+| CP-142 | RF-10, RF-04, RF-05, RF-06 | API | Incidencias en los cuatro estados. | 1. Historial con `estado=EN_ATENCION`. 2. Dashboard con el mismo filtro. 3. Excel y PDF con el mismo filtro. 4. Estado no válido. | — | 1 a 3: solo las del estado pedido; cada fila del historial trae `estadoAtencion`; los reportes incluyen la columna "Estado actual" (el Excel también "Fecha de resolución" y "Resultado") y el PDF muestra "Estado: …". 4: 400 "estado: valor no válido …". Sin filtro, todas. | JUnit, 29/11/2026: aprobado (filtro en historial, conteos, por zona y por día sobre H2; filtro en el detalle de `EXPORTAR_REPORTE`; columnas del Excel y del PDF; 400 en historial y dashboard). Newman ("Catalogo Estados Atencion", "Historial Por Estado", "Historial Estado Invalido") pendiente de la migración. | Aprobado | GestionEstadisticasDaoTest, ReporteServiceImplTest, ExcelExportadorTest, PdfExportadorTest |
+| CP-143 | RF-10, RF-05 | API | Incidencias en distintos estados con fechas conocidas. | 1. `GET /api/dashboard/gestion` del periodo. 2. Comparar con una consulta SQL de control sobre `v_incidencia_analitica`. | — | `pendientesAhora` (REGISTRADA y EN_ATENCION, de cualquier fecha), `registradasSinAtender`, `enAtencion`, `resueltasSinCerrar`, `antiguedadPendientes` (menos de 24 h, 1 a 3 días, 3 a 7 días, más de 7 días), `cerradasEnPeriodo`, `reaperturasEnPeriodo`, medianas de horas hasta la primera atención y la primera resolución, promedio de horas hasta la resolución y `tasaReapertura`, medidos desde `fecha_registro`. Coinciden con la consulta de control. | JUnit con H2, 29/11/2026: los valores con fechas conocidas coinciden (foto actual, cierres y reaperturas del rango, tiempos, mediana par e impar, nulos sin datos, el filtro `estado` no se aplica). El paso 2 no se pudo ejecutar: la migración v1.3 aún no está en Supabase. | Pendiente | GestionEstadisticasDaoTest, DashboardServiceImplTest |
+| CP-144 | RF-10, RF-03 | API | Incidencia propia registrada hace 5 minutos, ya pasada a EN_ATENCION. | 1. El autor intenta corregirla (`PUT /api/incidencias/{id}`). | — | 400 "La incidencia ya está en gestión", aunque siga dentro de los 15 minutos. En Mis incidencias `editableHasta` viene en `null`, así que no aparece el botón "Corregir". | JUnit, 29/11/2026: aprobado (corrección rechazada sin guardar ni auditar; `editableHasta` en `null` para una incidencia en EN_ATENCION). Newman ("Corregir Incidencia En Gestion", `--completo`) pendiente de la migración. | Aprobado | IncidenciaServiceImplTest |
+| CP-145 | RF-10, RF-04 | E2E | Sesión de Vigilante con incidencias en distintos estados. | 1. Abrir Mis incidencias. | — | Cada incidencia muestra su estado con texto (no solo color), en tarjetas y en la tabla. | La API ya entrega `estadoAtencion` en cada fila; falta la pantalla. | Planificado | — |
+| CP-146 | RF-10, RF-08 | API | Transiciones de CP-135 y CP-138. | 1. `GET /api/auditoria` filtrado por la acción de cambio de estado. | — | Una fila por transición con `{idIncidencia, estadoAnterior, estadoNuevo, resultado}` (`resultado` en `null` salvo al resolver). El comentario y el motivo de la reapertura no se repiten en la auditoría: quedan en el historial de estados del caso. | JUnit, 29/11/2026: aprobado (detalle exacto de la auditoría, sin comentario; sin auditoría si la transición se rechaza). Newman ("Cambiar Estado Incidencia", `--completo`) pendiente de la migración. | Aprobado | GestionCasoServiceImplTest |
+| CP-147 | RF-10 | E2E | Sesiones de Supervisor y de Vigilante. | 1. El Supervisor abre el caso desde el historial, lo pasa a EN_ATENCION y luego a RESUELTA con comentario y resultado. 2. El Vigilante autor abre Mis incidencias. | — | 1: el modal valida los campos obligatorios, guarda y el historial muestra el estado nuevo. 2: ve el estado RESUELTA. | La API está lista (detalle con `accionesPermitidas` y los resultados que se pueden elegir); falta la pantalla. | Planificado | — |
 
 ### 5.20 Asignación temporal de vigilantes (diseñado)
 
@@ -540,7 +550,7 @@ Supabase. Usan las cuentas de prueba de cada rol y dejan, como mucho, una incide
 
 ## 6. Pruebas existentes y cómo ejecutarlas
 
-### 6.1 Backend (`backend/src/test/java/com/segandina/sgi`, 273 tests)
+### 6.1 Backend (`backend/src/test/java/com/segandina/sgi`, 369 tests)
 
 | Tipo | Archivos | Qué prueban |
 |---|---|---|
@@ -548,6 +558,7 @@ Supabase. Usan las cuentas de prueba de cada rol y dejan, como mucho, una incide
 | Unitaria (sin BD ni mocks) | `dto/request/RangoFechasTest` (13), `export/ExcelExportadorTest` (3), `export/PdfExportadorTest` (3), `model/MapeoEntidadesTest` (9) | Cálculo de periodos en hora de Lima y validaciones del rango; contenido de los archivos Excel y PDF (con `FilasPrueba` como datos); mapeo de entidades (`CHAR(8)`, valores por defecto). |
 | Integración de controllers (`@WebMvcTest` + MockMvc, seguridad real) | `controller/AuthControllerTest` (8), `UsuarioControllerTest` (23), `DashboardControllerTest` (20), `ReporteControllerTest` (6), `ZonaControllerTest` (4), `AuditoriaControllerTest` (12), `IncidenciaControllerTest` (6); `config/CorsConfigTest` (3) | Rutas, códigos 200/201/204/400/401/403/404/409, formato de error, reglas por rol y contraseña pendiente, cabeceras de descarga, CORS. |
 | Integración con base de datos (`@DataJpaTest` contra H2 en modo PostgreSQL) | `dao/IncidenciaDaoTest` (8), `dao/AuditoriaDaoTest` (2), `service/impl/AuditoriaServiceImplTest` (12), `service/impl/ZonaServiceImplTest` (22), `service/impl/NivelGravedadServiceImplTest` (5); `dao/TablaAuditoriaH2` (ayuda que recrea `auditoria` con `JSON`) | Consultas del historial, dashboard y auditoría, búsqueda de zonas, intercambio de orden de niveles. No sustituyen a los casos contra Supabase (sección 5.5 a 5.9). |
+| Gestión del caso (RF-10) | `service/impl/GestionCasoServiceImplTest` (43, Mockito), `controller/GestionCasoControllerTest` (15, MockMvc), `dao/GestionEstadisticasDaoTest` (8, H2), `dao/IncidenciaEstadoDaoTest` (6, H2), `model/EstadoAtencionTest` (7) | Las 16 combinaciones de estados contra el CHECK `chk_inc_estado_transicion`, comentario y resultado, concurrencia (estado anterior desactualizado), auditoría sin comentario, detalle por rol, filtro `estado`, indicadores de `/api/dashboard/gestion` con fechas conocidas. |
 
 Comandos (desde `backend/`; en Windows `.\mvnw.cmd` con `JAVA_HOME` en el JDK 21):
 
@@ -562,8 +573,8 @@ Comandos (desde `backend/`; en Windows `.\mvnw.cmd` con `JAVA_HOME` en el JDK 21
 
 | Herramienta | Dónde | Cómo |
 |---|---|---|
-| Postman (Runner) | `postman/collections/SGI-SEGANDINA` (59 peticiones con script de código de estado) | Backend en perfil `local`, environment local completo (sección 2.2), "Run collection" empezando por "Login". |
-| Newman | `pruebas/scripts/newman.mjs` (convierte la colección v3 a v2.1 en memoria) | `cd pruebas && npm run newman`: Login y las 29 consultas GET como Administrador (`E2E_ADMIN_DNI`, `E2E_ADMIN_PASSWORD`, `BASE_URL`); con `E2E_VIGILANTE_DNI` y `E2E_VIGILANTE_PASSWORD`, además "Login Vigilante", "Registrar Incidencia Otra Zona" (CP-104, rechazada con 400), "Usuarios Reasignar Zona Vigilante" (CP-124, rechazada con 403) y "Mis Incidencias Vigilante" (CP-126); con `E2E_SUPERVISOR_DNI` y `E2E_SUPERVISOR_PASSWORD`, "Login Supervisor", las tres peticiones de CP-123 (rechazadas con 400 y 403) y "Mis Incidencias Supervisor" (CP-127, rechazada con 403). Ninguna escribe. Corre con `periodo` = ULTIMOS_30_DIAS, `desde`/`hasta` = del 1 del mes a hoy, `accionAuditoria` = LOGIN_FALLIDO y `qAuditoria` = 9999. `npm run newman:reasignacion` agrega CP-121 y CP-125 (mueve al Vigilante de prueba a otra zona, compara las incidencias por zona y lo devuelve). `npm run newman:completo` agrega todas las escrituras (solo base de prueba; necesita `PRUEBAS_CONTRASENA_TEMPORAL`). "Usuarios Mi Contrasena" no se ejecuta. Reporte: `pruebas/reportes/newman/newman.html`. |
+| Postman (Runner) | `postman/collections/SGI-SEGANDINA` (69 peticiones con script de código de estado) | Backend en perfil `local`, environment local completo (sección 2.2), "Run collection" empezando por "Login". |
+| Newman | `pruebas/scripts/newman.mjs` (convierte la colección v3 a v2.1 en memoria) | `cd pruebas && npm run newman`: Login, las 34 consultas GET y los dos cambios de estado que el backend siempre rechaza con 400 (CP-136 y CP-137, no escriben) como Administrador (`E2E_ADMIN_DNI`, `E2E_ADMIN_PASSWORD`, `BASE_URL`); con `E2E_VIGILANTE_DNI` y `E2E_VIGILANTE_PASSWORD`, además "Login Vigilante", "Registrar Incidencia Otra Zona" (CP-104, rechazada con 400), "Usuarios Reasignar Zona Vigilante" (CP-124, rechazada con 403) , "Mis Incidencias Vigilante" (CP-126) y "Cambiar Estado Vigilante" (CP-139, rechazada con 403); con `E2E_SUPERVISOR_DNI` y `E2E_SUPERVISOR_PASSWORD`, "Login Supervisor", las tres peticiones de CP-123 (rechazadas con 400 y 403) y "Mis Incidencias Supervisor" (CP-127, rechazada con 403). Ninguna escribe. Corre con `periodo` = ULTIMOS_30_DIAS, `desde`/`hasta` = del 1 del mes a hoy, `accionAuditoria` = LOGIN_FALLIDO y `qAuditoria` = 9999. `npm run newman:reasignacion` agrega CP-121 y CP-125 (mueve al Vigilante de prueba a otra zona, compara las incidencias por zona y lo devuelve). `npm run newman:completo` agrega todas las escrituras (entre ellas "Cambiar Estado Incidencia" y "Corregir Incidencia En Gestion", CP-146 y CP-144, que dejan la incidencia de prueba en EN_ATENCION para siempre) (solo base de prueba; necesita `PRUEBAS_CONTRASENA_TEMPORAL`). "Usuarios Mi Contrasena" no se ejecuta. Reporte: `pruebas/reportes/newman/newman.html`. |
 | SQL Editor de Supabase | Proyecto de Supabase | Consultas de verificación de cada caso (`auditoria`, `incidencia`, `v_despliegue_por_zona`) y CP-59 a CP-61. |
 
 ### 6.3 Frontend
@@ -604,7 +615,7 @@ corregida") y sus registros `REGISTRAR_INCIDENCIA` y `EDITAR_INCIDENCIA`.
 | RF-07 | CP-01, CP-45, CP-52, CP-53, CP-95, CP-98, CP-117, CP-120 a CP-125 |
 | RF-08 | CP-01, CP-54 a CP-61, CP-63, CP-87, CP-88 (y la verificación de auditoría de CP-02 a CP-05, CP-11, CP-12, CP-16, CP-20 a CP-22, CP-26, CP-49, CP-64, CP-66, CP-68, CP-121, CP-122, CP-129, CP-132) |
 | RF-09 | CP-01, CP-64 a CP-69, CP-77, CP-96 a CP-101, CP-103 |
-| RF-10 (diseñado) | CP-135 a CP-147 |
+| RF-10 | CP-135 a CP-147 |
 | Asignación temporal (diseñado) | CP-148 a CP-153 |
 | Producción (humo) | CP-154 a CP-160 |
 | RNF-01 | CP-07 a CP-12, CP-59 a CP-62, CP-80, CP-81, CP-140, CP-158, CP-159 |
@@ -657,7 +668,7 @@ hay alternativa), **Media** (el RF se cumple con una alternativa o un error de p
 | 17 nov | Corrección por el autor (RF-03), con `--correccion` contra Supabase. | CP-129 a CP-132 | Hecho |
 | 23 nov | **Aprobación del plan de pruebas integrales.** | — | Hito |
 | 29 nov | Roles y permisos; corrida completa; plan de pruebas 1.1 con los casos diseñados. **Cierre de la Fase 8.** | CP-133, CP-134 | Hecho |
-| 30 nov – 4 dic | Gestión del caso (RF-10): construir y ejecutar sus casos; corregir DEF-02; ejecutar los casos manuales pendientes. | CP-135 a CP-147 | Pendiente |
+| 30 nov – 4 dic | Gestión del caso (RF-10): construir y ejecutar sus casos; corregir DEF-02; ejecutar los casos manuales pendientes. | CP-135 a CP-147 | En curso: backend ejecutado el 29/11 (JUnit); faltan la migración en Supabase, Newman y las pantallas (CP-145, CP-147) |
 | 5 – 7 dic | Despliegue (Fase 9): Vercel, Render o Railway y Supabase; CORS y variables de entorno de producción. | — | Pendiente |
 | 8 dic | Pruebas de humo en producción y cierre. **Puesta en producción: 8 dic** (límite máximo del Charter: 15 dic). | CP-154 a CP-160 | Pendiente |
 | Después de la puesta en producción | Asignación temporal de vigilantes. | CP-148 a CP-153 | Pendiente, sin fecha |

@@ -76,6 +76,14 @@ backend/src/main/java/com/segandina/sgi/
   `EstadoAtencion` (`@Enumerated(STRING)`, `@Generated`, sin setter) y se cambia insertando un `IncidenciaEstado`.
   Las transiciones permitidas están dos veces: en `EstadoAtencion.puedePasarA` y en el CHECK
   `chk_inc_estado_transicion`. `EstadoAtencionTest` verifica que ambas coinciden.
+- Cambio de estado (RF-10): el servicio bloquea la fila con `IncidenciaDao.findParaGestion` (`@Lock(PESSIMISTIC_WRITE)`,
+  `SELECT … FOR UPDATE`) e inserta el `IncidenciaEstado` con el estado actual como anterior; dos cambios simultáneos se
+  aplican en serie. Como el UPDATE de `estado_atencion` lo hace el trigger, la entidad en memoria queda con el estado
+  anterior: la respuesta se arma con el estado nuevo explícito. Si el trigger rechaza el cambio, el servicio responde
+  400. La corrección por el autor también bloquea la fila y solo procede en REGISTRADA.
+- Indicadores de gestión: `GestionEstadisticasDao` (fragmento de `IncidenciaDao`) usa SQL nativo portable a H2 sobre
+  `incidencia_estado` e `incidencia`; medianas, promedio y tasa se calculan en Java. El volumen de incidencias (KPI,
+  gráficos, carga, reportes) nunca depende del estado salvo que se pida el filtro `estado`.
 - La vista `v_despliegue_por_zona` se consume con una proyección o consulta nativa (no es entidad editable).
 
 ## 3. Seguridad
@@ -88,6 +96,11 @@ backend/src/main/java/com/segandina/sgi/
   `anyRequest().hasAnyRole(...)` y no `authenticated()`.
 - Autorización por rol en cada endpoint (`@PreAuthorize` o reglas en `SecurityConfig`).
 - El `id_usuario` de una incidencia o de un log de auditoría siempre sale del token, nunca del body.
+- Rutas de incidencias, en este orden en `SecurityConfig` (gana la primera que coincide): `POST
+  /api/incidencias/*/estados` (Administrador y Supervisor), `POST /api/incidencias` y `PUT /api/incidencias/*`
+  (Administrador y Vigilante), `GET /api/incidencias/mias` (Administrador y Vigilante), `GET /api/incidencias/*` (los
+  tres roles; que el Vigilante solo vea las suyas lo decide el servicio con 404) y `GET /api/incidencias/**`
+  (Administrador y Supervisor).
 - Mensaje de error de login genérico (no revelar si el DNI existe).
 - CORS limitado al dominio del frontend: `CorsConfig` lee `cors.origenes-permitidos` (variable `CORS_ORIGENES`,
   lista separada por comas; por defecto `http://localhost:3000`). Sin credenciales: el token viaja en el header.
