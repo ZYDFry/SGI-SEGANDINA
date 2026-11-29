@@ -1549,3 +1549,34 @@ con un modal que reutiliza el formulario del registro. No hay cambios en la base
 - Vencimiento a mano sin esperar 15 minutos: en las propiedades del perfil `local` poner
   `incidencias.plazo-edicion=1m`, reiniciar el backend, registrar una incidencia, esperar más de un minuto con el modal
   abierto y guardar: 400 "El plazo de corrección de 1 minuto terminó" dentro del modal.
+
+## Roles y permisos — matriz informativa para el Administrador
+
+Pantalla de solo lectura `/roles-permisos`, en el grupo Administración del menú, con lo que puede hacer cada rol
+(Administrador, Supervisor, Vigilante) por módulo y acción, según las reglas de `SecurityConfig` y de los servicios. La
+gestión de casos, que aún no existe, figura como "Planificado". No hay cambios en el backend, en la seguridad ni en la
+base de datos.
+
+### Frontend (`frontend/src/`)
+
+| Archivo | Responsabilidad | Funciones / datos principales |
+|---|---|---|
+| `lib/permisos.ts` (nuevo) | Datos de la matriz (solo presentación). | Tipo `Permiso` (`"si" \| "no" \| "condicion" \| "planificado"`); `Celda {permiso, nota?}`; `AccionPermiso {accion, api?, celdas: Record<Rol, Celda>}`; `ModuloPermisos {modulo, acciones}`. Constantes `MATRIZ_PERMISOS` (11 módulos), `ROLES_MATRIZ` (orden de las columnas) y `ETIQUETAS_PERMISO` (texto de cada estado). |
+| `app/(privado)/roles-permisos/page.tsx` (nuevo) | Ruta protegida. | `RutaProtegida roles={ROLES_ADMIN}`: el Supervisor vuelve a `/dashboard` y el Vigilante a `/incidencias/nueva`. |
+| `app/(privado)/roles-permisos/MatrizPermisos.tsx` (nuevo) | Pantalla. | Encabezado con aviso y leyenda; una `Tarjeta` por módulo con tabla (desde `sm`, con `caption`, `th scope="col"` y `th scope="row"`) o lista por acción (celular). Componente interno `InsigniaPermiso({celda})`: insignia con el texto del estado y la nota de la condición. |
+| `lib/roles.ts` (modificado) | Menú por rol. | Opción "Roles y permisos" (`/roles-permisos`, `ROLES_ADMIN`, grupo "Administración", ícono `permisos`). |
+| `components/IconoMenu.tsx` (modificado) | Íconos del menú. | Trazos del ícono `permisos` (cuadrícula con una marca). |
+
+### Flujo: el Administrador abre "Roles y permisos"
+
+1. El menú lateral muestra la opción porque `menuDe("Administrador")` la incluye; al pulsarla, Next.js abre `/roles-permisos`.
+2. `RutaProtegida` lee la sesión de `localStorage` y comprueba que el rol esté en `ROLES_ADMIN`; si no, redirige al inicio del rol.
+3. `MatrizPermisos` recorre `MATRIZ_PERMISOS` y dibuja cada módulo. No hay petición a la API ni a la base: la matriz es informativa y la autorización real la sigue haciendo la API en cada petición.
+
+### Cómo probar
+
+- `cd frontend && npm run lint && npm run build`.
+- `npx playwright test e2e/roles-permisos.spec.ts` (CP-133 con el Administrador; CP-134 con el Supervisor y el
+  Vigilante), con el backend y el frontend levantados y las variables `E2E_*`.
+- A mano: entrar como Administrador → Administración → "Roles y permisos"; como Supervisor o Vigilante, escribir
+  `/roles-permisos` en la barra y comprobar la redirección.

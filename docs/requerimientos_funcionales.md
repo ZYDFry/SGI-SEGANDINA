@@ -22,6 +22,12 @@ El Supervisor tiene, según las decisiones técnicas, "visualización de dashboa
 vigilantes entre zonas desde la pantalla de despliegue de una zona (RF-07); no puede crear, editar ni desactivar
 usuarios. El Vigilante usa el formulario móvil y consulta solo las incidencias que registró ("Mis incidencias").
 
+El Administrador ve la misma información, más detallada por módulo y acción, en la pantalla "Roles y permisos"
+(`/roles-permisos`): una matriz de solo lectura con las condiciones que aplica el backend (zona asignada del
+Vigilante, plazo de corrección, solo Vigilantes activos al reasignar) y las funciones aún no construidas
+(gestión de casos) marcadas como "Planificado". No cambia la seguridad: la API sigue aplicando estos permisos en
+cada petición.
+
 ---
 
 ## RF-01 Autenticación y accesos (Prioridad: Alta)

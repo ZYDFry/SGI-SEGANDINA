@@ -14,6 +14,8 @@ const TRAZOS: Record<NombreIcono, string[]> = {
     "M22 21v-1a6 6 0 0 0-4-5.6",
   ],
   catalogos: ["M4 4h16v4H4z", "M4 10h16v4H4z", "M4 16h16v4H4z"],
+  // Cuadrícula (matriz) con una marca de verificación
+  permisos: ["M3 3h18v18H3z", "M3 9h18", "M9 3v18", "M12.5 15l2 2 4-4"],
   contrasena: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4", "M12 15v2"],
   cuenta: ["M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"],
   menu: ["M4 6h16", "M4 12h16", "M4 18h16"],

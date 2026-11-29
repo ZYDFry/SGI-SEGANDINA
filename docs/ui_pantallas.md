@@ -26,6 +26,7 @@ Nota: este archivo se basa en el "Prompt Maestro para Generación de UI" y el do
 | `/catalogos` | Catálogos: pestaña Zonas | Administrador | RF-09 |
 | `/catalogos/tipos-evento` | Catálogos: pestaña Tipos de evento | Administrador | RF-09 |
 | `/catalogos/niveles-gravedad` | Catálogos: pestaña Niveles de gravedad | Administrador | RF-09 |
+| `/roles-permisos` | Roles y permisos: matriz informativa de lo que puede hacer cada rol | Administrador | RF-01, RF-02 |
 | `/mi-contrasena` | Cambiar mi contraseña (voluntario) | Administrador, Supervisor, Vigilante | RF-02 |
 | `/cambiar-contrasena` | Cambio obligatorio de la contraseña temporal (sin menú) | Cualquier rol con contraseña temporal | RF-01 |
 
@@ -157,6 +158,20 @@ Tras el login: Vigilante a `/incidencias/nueva`; Administrador y Supervisor a `/
   vigilantes activos siguen asignados y que dejan de contarse en el despliegue hasta cambiarles la zona.
 - Tipos de evento: crear, renombrar y activar/desactivar; "Otro" no se puede renombrar.
 - Niveles de gravedad: editar nombre y orden; si el orden lo tiene otro nivel, se intercambian.
+
+### 6.1 Roles y permisos (`/roles-permisos`, panel Administrador)
+- Opción "Roles y permisos" del grupo Administración del menú (después de Catálogos). Solo lectura: no cambia ningún
+  permiso y no llama a la API; describe las reglas que la API aplica en cada petición.
+- Encabezado con el aviso "Solo informativo" y una leyenda de cuatro estados, cada uno con texto además del color:
+  **Sí** (verde), **Con condición** (ámbar, con la condición debajo), **No** (gris: la API responde 403) y
+  **Planificado** (azul con borde punteado: la función aún no existe).
+- Una tarjeta por módulo: Registrar incidencias (registrar y corregir la propia), Mis incidencias, Historial,
+  Dashboard y despliegue, Reportes, Gestión de casos (Planificado), Reasignar zonas, Usuarios, Contraseñas (propia y
+  de otro usuario), Catálogos (gestionar, leer activos, leer con inactivos) y Auditoría.
+- Desde 640 px, cada tarjeta es una tabla con las columnas Acción, Administrador, Supervisor y Vigilante; bajo cada
+  acción, en texto pequeño, la ruta de la API que la cubre. En el celular, cada acción es un bloque con los tres
+  roles uno debajo de otro, sin desplazamiento horizontal.
+- El Supervisor y el Vigilante no ven la opción; si abren la ruta, vuelven a su pantalla de inicio.
 
 ### 7. Cambiar mi contraseña
 - Contraseña actual, nueva (8 a 72, distinta de la actual) y confirmación. Al guardar, la sesión sigue abierta y se

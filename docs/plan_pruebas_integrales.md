@@ -454,6 +454,18 @@ adelanta con `page.clock`: no escribe en la base.
 | CP-131 | RF-03 | SEG | Incidencia del Administrador (CP-129); token de Vigilante. | 1. "Corregir Incidencia Ajena": PUT sobre esa incidencia con el token del Vigilante. 2. PUT con token de Supervisor. 3. PUT sin token. | — | 1: 404 "La incidencia no existe" (igual que una inexistente, no revela que existe). 2: 403. 3: 401. Nada cambia ni se audita. | JUnit, 17/11/2026: aprobado (ajena e inexistente → 404; Supervisor → 403; sin token → 401; cuerpo inválido → 400). Newman (`--correccion`), 17/11/2026: 404 "La incidencia no existe" con el token del Vigilante sobre la incidencia del Administrador; no cambió nada. | Aprobado | newman.html (Corregir Incidencia Ajena) |
 | CP-132 | RF-03, RF-08 | E2E | Sesión de Administrador; ventana de 1366 × 768. | 1. Abrir `/incidencias/mias` con una incidencia recién registrada. 2. Pulsar "Corregir (quedan mm:ss)". 3. Vaciar la descripción y salir del campo; luego escribir la nueva y "Guardar corrección". 4. Abrir la pestaña Auditoría. 5. Volver a Mis incidencias y adelantar el reloj 16 minutos. | Descripciones "Prueba simulada CP-132: …" | 2: modal "Corregir incidencia N.° …" con los valores de la incidencia. 3: aviso bajo la descripción vacía; al guardar, un PUT sin `fechaHora` (no se cambió), el modal se cierra y aparece "Incidencia N.° … corregida". 4: "Corregir incidencia" con la descripción anterior tachada → la nueva. 5: el botón "Corregir" desaparece sin recargar; "Ver detalle" sigue. | Playwright, 17/11/2026: 1 de 1 pruebas aprobadas. Automatizado: completo (API simulada y reloj adelantado). | Aprobado | CP-132_boton_corregir.png, CP-132_modal_correccion.png, CP-132_auditoria_antes_despues.png, CP-132_plazo_vencido.png |
 
+### 5.19 Roles y permisos (frontend)
+
+Pantalla de solo lectura `/roles-permisos` para el Administrador, con la matriz de lo que puede hacer cada rol por
+módulo y acción. No llama a la API (los datos están en `frontend/src/lib/permisos.ts`), así que no escribe en la base.
+Que la API aplique cada permiso lo prueban los tests de controller del backend y los casos de cada RF (CP-13, CP-103,
+CP-123, CP-124, CP-127, entre otros).
+
+| ID | RF | Tipo | Precondición | Pasos | Datos de prueba | Resultado esperado | Resultado obtenido | Estado | Evidencia |
+|---|---|---|---|---|---|---|---|---|---|
+| CP-133 | RF-01, RF-02 | E2E | Sesión de Administrador; ventana de 1366 × 768. | 1. En el menú lateral, pulsar "Roles y permisos" (grupo Administración). 2. Revisar los módulos y las columnas. 3. Revisar las celdas de Registrar incidencia, Reasignar zona, Mis incidencias, Auditoría y Gestión de casos. 4. Reducir la ventana a 360 × 740. | — | 1: abre `/roles-permisos` con la opción marcada (`aria-current="page"`) y el aviso "Solo informativo". 2: 11 módulos, cada uno con las columnas Acción, Administrador, Supervisor y Vigilante. 3: Supervisor "No" en registrar; Vigilante "Con condición — Solo en su zona asignada…"; Supervisor "Con condición" y Vigilante "No" en reasignar; Vigilante "Sí" en mis incidencias; Supervisor "No" en auditoría; "Planificado" para los tres roles en gestión de casos. 4: tarjetas por acción en lugar de tablas, sin desplazamiento horizontal. | Playwright, 29/11/2026: 1 de 1 pruebas aprobadas. Automatizado: completo (la pantalla no llama a la API). | Aprobado | CP-133_matriz_roles.png, CP-133_matriz_roles_360.png |
+| CP-134 | RF-01 | SEG | Sesiones de Supervisor y de Vigilante. | 1. Revisar el menú de cada rol. 2. Escribir `/roles-permisos` en la barra de direcciones. | — | 1: no aparece "Roles y permisos". 2: el Supervisor vuelve a `/dashboard` y el Vigilante a `/incidencias/nueva`; la matriz no se muestra. | Playwright, 29/11/2026: 2 de 2 pruebas aprobadas (Supervisor y Vigilante). Automatizado: completo. | Aprobado | CP-134_supervisor_sin_roles.png |
+
 ### 5.12 Requerimientos no funcionales
 
 | ID | RF | Tipo | Precondición | Pasos | Datos de prueba | Resultado esperado | Resultado obtenido | Estado | Evidencia |
@@ -496,7 +508,7 @@ Comandos (desde `backend/`; en Windows `.\mvnw.cmd` con `JAVA_HOME` en el JDK 21
 | Tipo | Herramienta | Comando |
 |---|---|---|
 | Análisis estático y compilación | ESLint y build de Next.js | `cd frontend && npm run lint && npm run build` |
-| Extremo a extremo y validaciones | Playwright (`frontend/e2e`: `login`, `acceso-roles`, `validaciones`, `incidencia`, `paneles`, `navegacion`, `dashboard-filtros`, `despliegue` y `mis-incidencias`; 55 pruebas más 3 de preparación de sesiones) | `cd frontend && npx playwright test`, con `E2E_ADMIN_DNI`, `E2E_ADMIN_PASSWORD`, `E2E_SUPERVISOR_DNI`, `E2E_SUPERVISOR_PASSWORD`, `E2E_VIGILANTE_DNI` y `E2E_VIGILANTE_PASSWORD`. Capturas en `docs/evidencias/pruebas/capturas/`. |
+| Extremo a extremo y validaciones | Playwright (`frontend/e2e`: `login`, `acceso-roles`, `validaciones`, `incidencia`, `paneles`, `navegacion`, `dashboard-filtros`, `despliegue`, `mis-incidencias` y `roles-permisos`; 58 pruebas más 3 de preparación de sesiones) | `cd frontend && npx playwright test`, con `E2E_ADMIN_DNI`, `E2E_ADMIN_PASSWORD`, `E2E_SUPERVISOR_DNI`, `E2E_SUPERVISOR_PASSWORD`, `E2E_VIGILANTE_DNI` y `E2E_VIGILANTE_PASSWORD`. Capturas en `docs/evidencias/pruebas/capturas/`. |
 
 ### 6.4 Ejecución completa y evidencias
 
@@ -516,8 +528,8 @@ corregida") y sus registros `REGISTRAR_INCIDENCIA` y `EDITAR_INCIDENCIA`.
 
 | Requerimiento | Casos |
 |---|---|
-| RF-01 | CP-01, CP-02 a CP-15, CP-70 a CP-73, CP-75 a CP-77, CP-84, CP-85, CP-92, CP-102, CP-103, CP-107 a CP-109 |
-| RF-02 | CP-01, CP-16 a CP-25, CP-70 a CP-77, CP-90 a CP-95, CP-102, CP-103, CP-121, CP-123 |
+| RF-01 | CP-01, CP-02 a CP-15, CP-70 a CP-73, CP-75 a CP-77, CP-84, CP-85, CP-92, CP-102, CP-103, CP-107 a CP-109, CP-133, CP-134 |
+| RF-02 | CP-01, CP-16 a CP-25, CP-70 a CP-77, CP-90 a CP-95, CP-102, CP-103, CP-121, CP-123, CP-133 |
 | RF-03 | CP-01, CP-26 a CP-33, CP-77 a CP-79, CP-84 a CP-86, CP-89, CP-99, CP-104 a CP-106, CP-128 a CP-132 |
 | RF-04 | CP-01, CP-34 a CP-38, CP-87, CP-113, CP-119, CP-125 a CP-128 |
 | RF-05 | CP-01, CP-39 a CP-45, CP-87, CP-110 a CP-116, CP-118, CP-119 |

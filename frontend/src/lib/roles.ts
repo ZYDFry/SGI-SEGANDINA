@@ -27,6 +27,7 @@ export type NombreIcono =
   | "mis-incidencias"
   | "personal"
   | "catalogos"
+  | "permisos"
   | "contrasena"
   | "cuenta"
   | "menu"
@@ -70,6 +71,14 @@ export const MENU: OpcionMenu[] = [
   { href: "/historial/auditoria", etiqueta: "Auditoría", roles: ROLES_ADMIN, grupo: "Administración", icono: "auditoria" },
   { href: "/personal", etiqueta: "Personal", roles: ROLES_ADMIN, grupo: "Administración", icono: "personal" },
   { href: "/catalogos", etiqueta: "Catálogos", roles: ROLES_ADMIN, grupo: "Administración", icono: "catalogos" },
+  {
+    href: "/roles-permisos",
+    etiqueta: "Roles y permisos",
+    etiquetaCorta: "Permisos",
+    roles: ROLES_ADMIN,
+    grupo: "Administración",
+    icono: "permisos",
+  },
   { href: RUTA_MI_CONTRASENA, etiqueta: "Cambiar mi contraseña", roles: ROLES_TODOS, grupo: "Mi cuenta", icono: "contrasena" },
 ];
 

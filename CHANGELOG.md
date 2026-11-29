@@ -12,6 +12,29 @@ Formato de cada entrada:
 - Pendientes o problemas conocidos
 ```
 
+## [2026-11-29] Fase 8 — pantalla "Roles y permisos" (solo lectura)
+- Qué se hizo: pantalla `/roles-permisos`, solo para el Administrador (grupo Administración del menú), con la matriz
+  de lo que puede hacer cada rol por módulo y acción: registrar y corregir incidencias, mis incidencias, historial,
+  dashboard y despliegue, reportes, gestión de casos (Planificado), reasignar zonas, usuarios, contraseñas, catálogos
+  y auditoría. Cada celda dice Sí, No, Con condición (con la condición que aplica el backend) o Planificado, y muestra
+  la ruta de la API que la cubre. Es solo informativa: no cambia la seguridad ni llama a la API.
+- Archivos clave: `frontend/src/lib/permisos.ts`, `frontend/src/app/(privado)/roles-permisos/`,
+  `frontend/src/lib/roles.ts`, `frontend/src/components/IconoMenu.tsx`, `frontend/e2e/roles-permisos.spec.ts`,
+  `pruebas/casos.mjs` (CP-133 y CP-134).
+- Cómo probarlo: `npm run lint` y `npm run build` sin errores. `npx playwright test e2e/roles-permisos.spec.ts`
+  con el backend levantado. Corrida completa del 29/11/2026 (`pruebas\ejecutar-todo.cmd`): CP-133 (1 de 1) y CP-134
+  (2 de 2) aprobados; Playwright 59 de 61, con CP-89 y CP-105 fallidos por una inestabilidad previa de las pruebas
+  (ver pendientes); Newman 39 de 39; backend 273 de 273.
+- Pendientes: CP-89 y CP-105 fallaron con "route.fetch: Test ended": la simulación de `GET /api/auth/yo` en
+  `e2e/incidencia.spec.ts` (el mismo patrón está en `despliegue.spec.ts` y `mis-incidencias.spec.ts`) seguía esperando
+  la respuesta real cuando la prueba ya había terminado; sus comprobaciones pasaron. Diferencias entre el código y la tabla de roles de
+  los requerimientos, sin corregir: (1) la tabla no incluye corregir la incidencia propia (Administrador y Vigilante,
+  15 minutos); (2) no incluye restablecer la contraseña de otro usuario (solo Administrador); (3) la lectura de
+  catálogos activos, incluida `GET /api/catalogos/roles`, queda abierta a cualquier rol con sesión; (4) "Registrar
+  incidencia: Supervisor" e "Historial: Vigilante" siguen marcadas "(propuesto)" aunque el código ya responde 403;
+  (5) la tabla no menciona las condiciones de los servicios (zona asignada del Vigilante, solo Vigilantes activos al
+  reasignar, el Administrador no puede quitarse su rol, el Vigilante debe tener zona).
+
 ## [2026-11-17] Pruebas — modo Newman `--correccion` para la base real
 - Qué se hizo: como la base de Supabase es la única (no hay base de prueba), CP-129 a CP-131 no pueden correr con
   `--completo`, que edita y desactiva el usuario 2, la zona 1 y el tipo 1. El nuevo modo `--correccion` corre la
