@@ -12,6 +12,43 @@ Formato de cada entrada:
 - Pendientes o problemas conocidos
 ```
 
+## [2026-11-29] Fase 8 — cierre del plan de pruebas y casos diseñados
+- Qué se hizo: plan de pruebas integrales en su versión 1.1 (`docs/plan_pruebas_integrales.md`), con todo lo de la
+  Fase 8 y lo que sigue.
+  - Alcance actualizado: zona asignada del Vigilante, corrección por el autor, Mis incidencias, filtros del
+    dashboard, pantalla de zona, reasignación por el Supervisor, roles y permisos y cambio voluntario de contraseña.
+  - Estrategia con los modos de Newman para la base única.
+  - Secciones de casos numeradas de 5.1 a 5.22, con los no funcionales al final.
+  - Inventario y última corrida del 29/11.
+  - Matriz de trazabilidad con RF-10, asignación temporal y producción.
+  - Cronograma reescrito: Fase 8 hecha; RF-10 del 30/11 al 4/12; despliegue del 5 al 7/12; humo en producción el
+    8/12; asignación temporal sin fecha, después de producción.
+- Casos diseñados en "Pendiente":
+  - Gestión del caso (RF-10), CP-135 a CP-147. Estados REGISTRADA → EN_ATENCION → RESUELTA → CERRADA y reapertura con
+    motivo. Cubren transiciones válidas e inválidas, comentario y resultado obligatorios, gestión por Supervisor y
+    Administrador sin el Vigilante, historial de solo inserción, volumen sin cambios al resolver, filtro por estado
+    en historial, dashboard y reportes, KPI de gestión, corrección bloqueada fuera de REGISTRADA, estado en Mis
+    incidencias, auditoría y un recorrido E2E.
+  - Asignación temporal de vigilantes, CP-148 a CP-153: quién la crea, vigencia, registro en la zona cubierta,
+    vencimiento automático, despliegue y auditoría.
+  - Pruebas de humo en producción, CP-154 a CP-160: login por rol, registro desde un celular, dashboard, exportación,
+    CORS, HTTPS sin `contrasena` y arranque en frío.
+- Defectos y riesgos:
+  - DEF-02 (baja, abierto): CP-89 y CP-105 fallan a veces con "route.fetch: Test ended" por la simulación de
+    `/api/auth/yo`. Solo afecta a las pruebas.
+  - R-15: Supabase es la única base, así que las escrituras de prueba quedan para siempre.
+  - R-16: el proyecto de Supabase se pausa por inactividad.
+- Archivos clave: `docs/plan_pruebas_integrales.md`, `README.md` (rutas, estado y lo que sigue),
+  `docs/referencia_clases.md` (índice al inicio) y la tabla de fases del proyecto. Sin cambios de código.
+- Cómo probarlo: revisar las secciones 5.19 a 5.22, 7, 8, 9 y 10 del plan. `.\mvnw.cmd -q verify`, `npm run lint` y
+  `npm run build` siguen sin errores.
+- Pendientes, en orden:
+  1. Corregir DEF-02 y ejecutar los casos manuales en "Pendiente".
+  2. RF-10 (rama `feature/rf-10-gestion-casos`).
+  3. Despliegue (Fase 9) y humo en producción.
+  4. Asignación temporal.
+  5. Push y merge de `feature/fase-8-frontend-paneles` a `develop`, cuando se pida.
+
 ## [2026-11-29] Fase 8 — pantalla "Roles y permisos" (solo lectura)
 - Qué se hizo: pantalla `/roles-permisos`, solo para el Administrador (grupo Administración del menú), con la matriz
   de lo que puede hacer cada rol por módulo y acción: registrar y corregir incidencias, mis incidencias, historial,

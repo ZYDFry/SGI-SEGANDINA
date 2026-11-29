@@ -103,9 +103,14 @@ Ningún valor real se guarda en el repositorio: las plantillas `.env.example` li
 | `/login` | Inicio de sesión | Público |
 | `/cambiar-contrasena` | Cambio obligatorio de la contraseña temporal | Cualquier usuario con contraseña temporal |
 | `/incidencias/nueva` | Registro de incidencias (pensado para celular) | Vigilante, Administrador |
+| `/incidencias/mias` | Mis incidencias, con corrección durante 15 minutos | Vigilante, Administrador |
 | `/dashboard` | Dashboard gerencial | Administrador, Supervisor |
+| `/despliegue/[idZona]` | Pantalla de una zona: vigilantes asignados y reasignación | Administrador, Supervisor |
 | `/historial` | Historial, exportación y auditoría | Administrador, Supervisor (auditoría solo Administrador) |
 | `/personal` | Gestión de personal | Administrador |
+| `/catalogos` | Zonas, tipos de evento y niveles de gravedad | Administrador |
+| `/roles-permisos` | Matriz informativa de roles y permisos | Administrador |
+| `/mi-contrasena` | Cambiar la contraseña propia | Todos los roles |
 
 Tras iniciar sesión, el Vigilante entra a `/incidencias/nueva`; el Administrador y el Supervisor, a `/dashboard`.
 
@@ -121,15 +126,26 @@ Tras iniciar sesión, el Vigilante entra a `/incidencias/nueva`; el Administrado
 | 6 | Exportación de reportes en Excel y PDF | Hecho |
 | 7 | Frontend base: login, rutas por rol y formulario de incidencias | Hecho |
 | 8 | Frontend: dashboard, historial, auditoría, personal y catálogos; plan de pruebas y evidencias | Hecho |
-| 9 | Despliegue en Vercel, Render o Railway y Supabase | Pendiente |
+| — | Gestión del caso (RF-10): estados, reapertura, filtros y KPI de gestión | Pendiente (30/11 – 4/12) |
+| 9 | Despliegue en Vercel, Render o Railway y Supabase, con pruebas de humo en producción | Pendiente (5 – 8/12) |
+| — | Asignación temporal de vigilantes | Pendiente, después de la puesta en producción |
 
-La Fase 8 dejó todas las pantallas: dashboard con filtros globales y filtrado cruzado, pantalla de cada zona con la
-reasignación de vigilantes, historial con exportación y auditoría, "Mis incidencias", personal, catálogos y cambio de
-contraseña. También dejó el plan de pruebas integrales (casos CP-01 a CP-128) y la ejecución automática de pruebas con
-su reporte de evidencias. Corrida completa del 17/11/2026: backend 251 de 251 tests, Newman 39 de 39 peticiones y
-Playwright 57 de 57, sin fallos. Quedan 17 casos manuales por ejecutar en el navegador (CP-70 a CP-73, CP-82, CP-85,
-CP-87, CP-88, CP-91 a CP-95, CP-97, CP-98, CP-100 y CP-102), marcados "Pendiente" en
-`docs/plan_pruebas_integrales.md`.
+La Fase 8 (cerrada el 29/11/2026) dejó todas las pantallas: dashboard con filtros globales, filtrado cruzado y
+comparación con el periodo anterior; pantalla de cada zona con la reasignación de vigilantes; historial con exportación
+y auditoría; "Mis incidencias" con corrección por el autor durante 15 minutos; personal; catálogos; roles y permisos y
+cambio de contraseña. También dejó el plan de pruebas integrales (versión 1.1, `docs/plan_pruebas_integrales.md`), con
+los casos CP-01 a CP-134 de lo construido y la ejecución automática con su reporte de evidencias. Corrida completa del
+29/11/2026: backend 273 de 273 tests, Newman 39 de 39 peticiones y Playwright 59 de 61; los dos fallos (CP-89 y
+CP-105) son una inestabilidad de las propias pruebas, registrada como DEF-02. Siguen en "Pendiente" los casos manuales
+indicados en el plan.
+
+Lo que sigue, en este orden:
+
+1. **Gestión del caso (RF-10)**, del 30/11 al 4/12: estados REGISTRADA → EN_ATENCION → RESUELTA → CERRADA, reapertura
+   con motivo, gestión por Supervisor y Administrador, filtros y KPI de gestión. Sus casos (CP-135 a CP-147) ya están
+   diseñados en el plan.
+2. **Despliegue (Fase 9)**, del 5 al 7/12, y pruebas de humo en producción el 8/12 (CP-154 a CP-160).
+3. **Asignación temporal de vigilantes**, después de la puesta en producción (CP-148 a CP-153 diseñados).
 
 ## Pruebas
 

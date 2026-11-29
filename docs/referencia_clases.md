@@ -4,6 +4,38 @@ Paquete base: `com.segandina.sgi` (carpeta `backend/src/main/java/com/segandina/
 
 ---
 
+## Índice
+
+1. [Fase 1 — Base del backend: entidades y DAO](#fase-1--base-del-backend-entidades-y-dao)
+2. [Ajuste de catálogos — baja lógica con `estado_activo`](#ajuste-de-catálogos--baja-lógica-con-estado_activo)
+3. [Fase 2 — Login con JWT, seguridad por roles y auditoría base (RF-01, RF-08)](#fase-2--login-con-jwt-seguridad-por-roles-y-auditoría-base-rf-01-rf-08)
+4. [Ajuste de zona — ubicación y búsqueda con filtros (RF-09)](#ajuste-de-zona--ubicación-y-búsqueda-con-filtros-rf-09)
+5. [Fase 3 — Catálogos y registro de incidencias (RF-03)](#fase-3--catálogos-y-registro-de-incidencias-rf-03)
+6. [Fase 4 — Gestión de usuarios (RF-02) y de catálogos (RF-09)](#fase-4--gestión-de-usuarios-rf-02-y-de-catálogos-rf-09)
+7. [Fase 5 — Historial (RF-04), dashboard (RF-05) y despliegue (RF-07)](#fase-5--historial-rf-04-dashboard-rf-05-y-despliegue-rf-07)
+8. [Fase 6 — Exportación de reportes en Excel y PDF (RF-06)](#fase-6--exportación-de-reportes-en-excel-y-pdf-rf-06)
+9. [Fase 7 — Frontend base: login, rutas por rol y registro de incidencias (RF-01, RF-03)](#fase-7--frontend-base-login-rutas-por-rol-y-registro-de-incidencias-rf-01-rf-03)
+10. [Contraseñas temporales: restablecimiento y cambio obligatorio (RF-01, RF-02, RF-08)](#contraseñas-temporales-restablecimiento-y-cambio-obligatorio-rf-01-rf-02-rf-08)
+11. [Frontend — cambio obligatorio de contraseña temporal (RF-01)](#frontend--cambio-obligatorio-de-contraseña-temporal-rf-01)
+12. [Consulta de auditoría (RF-08)](#consulta-de-auditoría-rf-08)
+13. [Frontend — validaciones de formularios (RF-01, RF-03)](#frontend--validaciones-de-formularios-rf-01-rf-03)
+14. [Frontend — dashboard, historial y auditoría (RF-04 a RF-08)](#frontend--dashboard-historial-y-auditoría-rf-04-a-rf-08)
+15. [Frontend — personal, catálogos y cambio de contraseña (RF-02, RF-09)](#frontend--personal-catálogos-y-cambio-de-contraseña-rf-02-rf-09)
+16. [Pruebas automatizadas y evidencias](#pruebas-automatizadas-y-evidencias)
+17. [Frontend — selector de zona con búsqueda en el registro de incidencias (RF-03)](#frontend--selector-de-zona-con-búsqueda-en-el-registro-de-incidencias-rf-03)
+18. [Frontend — validación visible del DNI (RF-01, RF-02, RF-08)](#frontend--validación-visible-del-dni-rf-01-rf-02-rf-08)
+19. [Frontend — botón de envío que no roba el foco (corrección DEF-01)](#frontend--botón-de-envío-que-no-roba-el-foco-corrección-def-01)
+20. [RF-03 — el Vigilante solo registra en su zona asignada](#rf-03--el-vigilante-solo-registra-en-su-zona-asignada)
+21. [Menú de navegación por rol](#menú-de-navegación-por-rol)
+22. [RF-05 — dashboard con filtros globales y filtrado cruzado](#rf-05--dashboard-con-filtros-globales-y-filtrado-cruzado)
+23. [RF-05 — usabilidad del filtrado cruzado del dashboard](#rf-05--usabilidad-del-filtrado-cruzado-del-dashboard)
+24. [RF-05 y RF-07 — periodo anterior, carga por zona, pantalla de zona y reasignación](#rf-05-y-rf-07--periodo-anterior-carga-por-zona-pantalla-de-zona-y-reasignación)
+25. [RF-04 — Mis incidencias](#rf-04--mis-incidencias)
+26. [RF-03 — corrección de la incidencia por su autor](#rf-03--corrección-de-la-incidencia-por-su-autor)
+27. [Roles y permisos — matriz informativa para el Administrador](#roles-y-permisos--matriz-informativa-para-el-administrador)
+
+---
+
 ## Fase 1 — Base del backend: entidades y DAO
 
 Proyecto Spring Boot 4.1.2 (Java 21, Maven Wrapper) con las 7 entidades JPA que reflejan las tablas de
