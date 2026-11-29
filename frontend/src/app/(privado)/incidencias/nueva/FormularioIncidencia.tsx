@@ -12,7 +12,7 @@ import SelectorRapido, { type OpcionSelector } from "@/components/SelectorRapido
 import { errorDeApi } from "@/lib/api";
 import { RUTA_MIS_INCIDENCIAS } from "@/lib/roles";
 import { coloresGravedad } from "@/lib/gravedad";
-import { formatearFechaHora } from "@/lib/fechas";
+import { aIsoConOffset, aValorLocal, formatearFechaHora } from "@/lib/fechas";
 import {
   cargarCatalogos,
   corregirIncidencia,
@@ -75,22 +75,6 @@ const MAX_TIPOS_EN_BOTONES = 8;
 
 const FORMATO_FECHA = new Intl.DateTimeFormat("es-PE", { dateStyle: "short", timeStyle: "short" });
 
-/** Valor para un input datetime-local ("AAAA-MM-DDTHH:mm") en la hora del dispositivo. */
-function aValorLocal(fecha: Date): string {
-  const dos = (n: number) => String(n).padStart(2, "0");
-  return `${fecha.getFullYear()}-${dos(fecha.getMonth() + 1)}-${dos(fecha.getDate())}T${dos(fecha.getHours())}:${dos(fecha.getMinutes())}`;
-}
-
-/** Convierte el valor de datetime-local a ISO 8601 con el offset del dispositivo (p. ej. -05:00). */
-function aIsoConOffset(valorLocal: string): string {
-  const fecha = new Date(valorLocal);
-  const minutos = -fecha.getTimezoneOffset();
-  const signo = minutos >= 0 ? "+" : "-";
-  const abs = Math.abs(minutos);
-  const offset = `${signo}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
-  return `${valorLocal}:00${offset}`;
-}
-
 /** Texto del enlace que abre o cierra el campo de fecha, según el modo. */
 function textoBotonFecha(abierto: boolean, corrigiendo: boolean): string {
   if (abierto) return corrigiendo ? "Conservar la fecha registrada" : "Usar la hora actual";
@@ -128,8 +112,9 @@ export interface Correccion {
 
 /**
  * Formulario Mobile-First: selectores rápidos, descripción y confirmación al guardar. Al abrirlo se vuelve a leer el
- * usuario (la zona pudo cambiar desde el login): el Vigilante ve su zona fija y solo registra en ella; el
- * Administrador elige cualquier zona activa.
+ * usuario (la zona pudo cambiar desde el login): el Vigilante ve fija su zona efectiva y solo registra en ella (la de
+ * su cobertura temporal vigente, con el aviso "Cubres temporalmente: <zona> hasta <fecha>", o si no tiene, su zona
+ * asignada); el Administrador elige cualquier zona activa.
  *
  * Con `correccion` es el formulario de "Corregir" de Mis incidencias: parte de los valores de la incidencia, el
  * Vigilante ve fija la zona de la incidencia, la fecha registrada se conserva salvo que la cambie, y al guardar envía
@@ -160,7 +145,10 @@ export default function FormularioIncidencia({ correccion }: { correccion?: Corr
   );
 
   const esVigilante = usuario?.rol === "Vigilante";
-  const zonaAsignada = catalogos && usuario ? zonaActiva(catalogos.zonas, usuario.idZona) : undefined;
+  // Cobertura temporal vigente (RF-07): mientras dure, la zona efectiva es la cubierta
+  const cobertura = esVigilante && !original ? (usuario?.cobertura ?? null) : null;
+  const zonaAsignada =
+    catalogos && usuario ? zonaActiva(catalogos.zonas, cobertura?.idZona ?? usuario.idZona) : undefined;
   // Vigilante sin zona o con la zona inactiva: no puede registrar hasta que el Administrador lo resuelva.
   const bloqueoZona =
     !esVigilante || zonaAsignada || original ? undefined : usuario?.idZona === null ? AVISO_SIN_ZONA : AVISO_ZONA_INACTIVA;
@@ -170,9 +158,11 @@ export default function FormularioIncidencia({ correccion }: { correccion?: Corr
       .then(([datos, yo]) => {
         setCatalogos(datos);
         setUsuario(yo);
-        // El Vigilante solo registra en su zona: se fija la asignada (o ninguna, si no tiene o está inactiva).
-        // Al corregir se mantiene la zona de la incidencia.
-        if (yo.rol === "Vigilante" && !original) setIdZona(zonaActiva(datos.zonas, yo.idZona)?.idZona ?? null);
+        // El Vigilante solo registra en su zona efectiva: la de su cobertura temporal vigente o, si no tiene, la
+        // asignada (o ninguna, si no tiene o está inactiva). Al corregir se mantiene la zona de la incidencia.
+        if (yo.rol === "Vigilante" && !original) {
+          setIdZona(zonaActiva(datos.zonas, yo.cobertura?.idZona ?? yo.idZona)?.idZona ?? null);
+        }
       })
       .catch((e) => setErrorCarga(errorDeApi(e).mensaje));
   }, [original]);
@@ -282,9 +272,17 @@ export default function FormularioIncidencia({ correccion }: { correccion?: Corr
       {esVigilante ? (
         <div>
           <p id="titulo-zona" className="mb-2 block text-sm font-semibold text-slate-700">
-            {original ? "Zona" : "Zona asignada"}
+            {original ? "Zona" : cobertura ? "Zona que cubres" : "Zona asignada"}
           </p>
-          {/* Solo lectura: el Vigilante registra únicamente en su zona asignada */}
+          {cobertura && (
+            <div className="mb-2" data-cobertura={cobertura.idAsignacion}>
+              <Alerta tipo="aviso">
+                Cubres temporalmente: <strong>{cobertura.nombreZona}</strong> hasta{" "}
+                <strong>{formatearFechaHora(cobertura.hasta)}</strong>. Después vuelves a tu zona asignada.
+              </Alerta>
+            </div>
+          )}
+          {/* Solo lectura: el Vigilante registra únicamente en su zona efectiva */}
           <div
             id="idZona"
             ref={validacion.registrar("idZona")}

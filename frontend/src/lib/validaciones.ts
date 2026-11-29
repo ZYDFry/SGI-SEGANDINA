@@ -34,6 +34,10 @@ export const ORDEN_MIN = 1;
 export const ORDEN_MAX = 32767;
 /** Nombre del rol que exige zona asignada (regla de `UsuarioService`). */
 export const ROL_VIGILANTE = "Vigilante";
+// Cobertura temporal (AsignacionTemporalRequest y AsignacionTemporalService)
+export const COBERTURA_MAX_DIAS = 31;
+export const MOTIVO_MIN = 10;
+export const MOTIVO_MAX = 300;
 
 export const MENSAJES = {
   obligatorio: "Este campo es obligatorio",
@@ -58,6 +62,12 @@ export const MENSAJES = {
   vigilante: "Elige un vigilante",
   ordenInvalido: `El orden debe ser un número entero entre ${ORDEN_MIN} y ${ORDEN_MAX}`,
   soloNumeros: "Solo se permiten números",
+  // Cobertura temporal: los mismos textos que devuelve el backend bajo cada campo
+  desdePasado: "No puede estar en el pasado",
+  hastaNoPosterior: "Debe ser posterior al inicio",
+  coberturaExcesiva: `La cobertura no puede durar más de ${COBERTURA_MAX_DIAS} días`,
+  motivoCorto: `Debe tener al menos ${MOTIVO_MIN} caracteres`,
+  zonaCubierta: "Elige la zona que cubrirá",
 } as const;
 
 /** Ayuda fija bajo el DNI de login y personal. */
@@ -448,4 +458,54 @@ export function validarReasignacion(campo: CampoReasignacion, valor: number | nu
   return sinNulos({
     [campo]: validarSeleccion(valor, campo === "idZona" ? MENSAJES.zona : MENSAJES.vigilante),
   } as Record<CampoReasignacion, string | null>);
+}
+
+/** Campos de la cobertura temporal (RF-07). */
+export interface CamposCobertura {
+  idUsuario: number | null;
+  idZona: number | null;
+  /** Valor de datetime-local ("AAAA-MM-DDTHH:mm", hora del dispositivo). */
+  desde: string;
+  hasta: string;
+  motivo: string;
+}
+
+export type CampoCobertura = keyof CamposCobertura;
+
+/**
+ * Cobertura temporal (`POST /api/asignaciones-temporales`), con los mismos límites que `AsignacionTemporalRequest` y
+ * `AsignacionTemporalService`: vigilante y zona obligatorios; inicio no en el pasado (2 minutos de tolerancia); fin
+ * posterior al inicio y a lo sumo 31 días después; motivo de 10 a 300 caracteres sin los espacios de los extremos.
+ *
+ * @param campos valores del formulario
+ * @param ahora  instante de referencia en milisegundos (por defecto, ahora)
+ */
+export function validarCobertura(campos: CamposCobertura, ahora: number = Date.now()): Errores<CampoCobertura> {
+  const inicio = campos.desde ? new Date(campos.desde).getTime() : Number.NaN;
+  const fin = campos.hasta ? new Date(campos.hasta).getTime() : Number.NaN;
+
+  let desde: string | null = null;
+  if (!campos.desde) desde = MENSAJES.obligatorio;
+  else if (Number.isNaN(inicio)) desde = MENSAJES.fechaInvalida;
+  else if (inicio < ahora - TOLERANCIA_FECHA_MS) desde = MENSAJES.desdePasado;
+
+  let hasta: string | null = null;
+  if (!campos.hasta) hasta = MENSAJES.obligatorio;
+  else if (Number.isNaN(fin)) hasta = MENSAJES.fechaInvalida;
+  else if (!Number.isNaN(inicio) && fin <= inicio) hasta = MENSAJES.hastaNoPosterior;
+  else if (!Number.isNaN(inicio) && fin - inicio > COBERTURA_MAX_DIAS * 86_400_000) hasta = MENSAJES.coberturaExcesiva;
+
+  const motivo = campos.motivo.trim();
+  let errorMotivo: string | null = null;
+  if (!motivo) errorMotivo = MENSAJES.obligatorio;
+  else if (motivo.length > MOTIVO_MAX) errorMotivo = MENSAJES.maximo(MOTIVO_MAX);
+  else if (motivo.length < MOTIVO_MIN) errorMotivo = MENSAJES.motivoCorto;
+
+  return sinNulos({
+    idUsuario: validarSeleccion(campos.idUsuario, MENSAJES.vigilante),
+    idZona: validarSeleccion(campos.idZona, MENSAJES.zonaCubierta),
+    desde,
+    hasta,
+    motivo: errorMotivo,
+  });
 }

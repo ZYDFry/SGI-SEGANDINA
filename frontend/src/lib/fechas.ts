@@ -44,6 +44,22 @@ export function formatearFechaHora(iso: string): string {
   return FORMATO_FECHA_HORA.format(new Date(iso));
 }
 
+/** Valor para un input datetime-local ("AAAA-MM-DDTHH:mm") en la hora del dispositivo. */
+export function aValorLocal(fecha: Date): string {
+  const dos = (n: number) => String(n).padStart(2, "0");
+  return `${fecha.getFullYear()}-${dos(fecha.getMonth() + 1)}-${dos(fecha.getDate())}T${dos(fecha.getHours())}:${dos(fecha.getMinutes())}`;
+}
+
+/** Convierte el valor de datetime-local a ISO 8601 con el offset del dispositivo (p. ej. -05:00). */
+export function aIsoConOffset(valorLocal: string): string {
+  const fecha = new Date(valorLocal);
+  const minutos = -fecha.getTimezoneOffset();
+  const signo = minutos >= 0 ? "+" : "-";
+  const abs = Math.abs(minutos);
+  const offset = `${signo}${String(Math.floor(abs / 60)).padStart(2, "0")}:${String(abs % 60).padStart(2, "0")}`;
+  return `${valorLocal}:00${offset}`;
+}
+
 /** Hora "hh:mm:ss" en Lima (indicador de última actualización). */
 export function formatearHora(fecha: Date): string {
   return FORMATO_HORA.format(fecha);

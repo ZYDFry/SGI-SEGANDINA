@@ -518,6 +518,11 @@ function SeccionCarga({ carga, filtro, catalogos, quitar }: PropsCarga) {
                         ) : (
                           <span className="font-semibold text-slate-900">{zona.vigilantesActivos}</span>
                         )}
+                        {zona.vigilantesEnCobertura > 0 && (
+                          <span className="block text-xs text-amber-700">
+                            {zona.vigilantesEnCobertura} en cobertura temporal
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 text-right text-slate-900">{zona.incidencias}</td>
                       <td className="py-2 text-right text-slate-900">

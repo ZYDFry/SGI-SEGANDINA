@@ -7,6 +7,8 @@ import { guardarSesion, leerSesion } from "./sesion";
 import type {
   AccionAuditoria,
   Agrupacion,
+  AsignacionTemporal,
+  AsignacionTemporalRequest,
   CargaZona,
   Conteo,
   DespliegueZona,
@@ -215,6 +217,26 @@ export async function obtenerZonaDespliegue(idZona: number): Promise<Zona> {
 /** Vigilantes con su zona; `idZona` y `activo` son opcionales. */
 export async function listarVigilantes(filtro: { idZona?: number; activo?: boolean } = {}): Promise<VigilanteZona[]> {
   const { data } = await api.get<VigilanteZona[]>("/api/dashboard/vigilantes", { params: filtro });
+  return data;
+}
+
+/** Coberturas temporales vigentes y programadas (RF-07); `idZona` (zona cubierta) e `idUsuario` son opcionales. */
+export async function listarCoberturas(
+  filtro: { idZona?: number; idUsuario?: number } = {},
+): Promise<AsignacionTemporal[]> {
+  const { data } = await api.get<AsignacionTemporal[]>("/api/asignaciones-temporales", { params: filtro });
+  return data;
+}
+
+/** Crea una cobertura temporal de un vigilante activo en otra zona (Administrador y Supervisor). */
+export async function crearCobertura(datos: AsignacionTemporalRequest): Promise<AsignacionTemporal> {
+  const { data } = await api.post<AsignacionTemporal>("/api/asignaciones-temporales", datos);
+  return data;
+}
+
+/** Cancela antes de tiempo una cobertura vigente o programada; el vigilante vuelve a su zona asignada. */
+export async function cancelarCobertura(idAsignacion: number): Promise<AsignacionTemporal> {
+  const { data } = await api.patch<AsignacionTemporal>(`/api/asignaciones-temporales/${idAsignacion}/cancelacion`);
   return data;
 }
 

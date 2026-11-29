@@ -12,6 +12,47 @@ export interface Usuario {
   idZona: number | null;
   /** true si tiene una contraseña temporal: solo puede cambiarla hasta volver a iniciar sesión. */
   debeCambiarContrasena: boolean;
+  /** Cobertura temporal vigente (RF-07); `null` si está en su zona asignada o no es Vigilante. */
+  cobertura?: Cobertura | null;
+}
+
+/** Cobertura temporal vigente de un Vigilante: zona que cubre ahora y hasta cuándo (RF-07). */
+export interface Cobertura {
+  idAsignacion: number;
+  idZona: number;
+  nombreZona: string;
+  /** Fin de la vigencia (ISO 8601, exclusivo). */
+  hasta: string;
+}
+
+/** Situación de una cobertura temporal en el momento de la consulta. */
+export type EstadoAsignacion = "PROGRAMADA" | "VIGENTE" | "VENCIDA" | "CANCELADA";
+
+/** Cobertura temporal (`/api/asignaciones-temporales`, RF-07); sin DNI ni contraseña. */
+export interface AsignacionTemporal {
+  idAsignacion: number;
+  idUsuario: number;
+  nombreVigilante: string;
+  idZonaBase: number | null;
+  nombreZonaBase: string | null;
+  idZona: number;
+  nombreZona: string;
+  desde: string;
+  hasta: string;
+  motivo: string;
+  estado: EstadoAsignacion;
+  registradoPor: string;
+  fechaRegistro: string | null;
+  fechaCancelacion: string | null;
+}
+
+/** Cuerpo de `POST /api/asignaciones-temporales`; las fechas en ISO 8601 con offset. */
+export interface AsignacionTemporalRequest {
+  idUsuario: number;
+  idZona: number;
+  desde: string;
+  hasta: string;
+  motivo: string;
 }
 
 export interface LoginResponse {
@@ -155,7 +196,10 @@ export interface SerieTiempo {
 export interface DespliegueZona {
   idZona: number;
   nombreZona: string;
+  /** Vigilantes activos en la zona efectiva: por zona asignada o por cobertura temporal vigente. */
   vigilantesActivos: number;
+  /** De ellos, los que están por una cobertura temporal. */
+  vigilantesEnCobertura: number;
 }
 
 /** Carga de una zona (`GET /api/dashboard/carga-por-zona`, RF-07). */
@@ -166,6 +210,8 @@ export interface CargaZona {
   vigilantesActivos: number;
   /** `null` si la zona no tiene vigilantes activos. */
   incidenciasPorVigilante: number | null;
+  /** De los vigilantes activos, los que están por una cobertura temporal vigente. */
+  vigilantesEnCobertura: number;
 }
 
 /** Vigilante con su zona (`GET /api/dashboard/vigilantes`); sin DNI ni contraseña. */
@@ -177,6 +223,8 @@ export interface VigilanteZona {
   idZona: number | null;
   nombreZona: string | null;
   estadoActivo: boolean;
+  /** Cobertura temporal vigente en otra zona; `null` si está en su zona asignada. */
+  cobertura: Cobertura | null;
 }
 
 /** Usuario que registró una incidencia o realizó una acción (sin contraseña ni rol). */

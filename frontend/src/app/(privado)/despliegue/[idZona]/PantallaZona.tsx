@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 import Alerta from "@/components/Alerta";
 import Boton from "@/components/Boton";
 import ChipsFiltros from "@/components/ChipsFiltros";
+import DialogoConfirmacion from "@/components/DialogoConfirmacion";
 import EstadoDatos from "@/components/EstadoDatos";
 import EtiquetaEstado from "@/components/EtiquetaEstado";
 import SelectorPeriodo from "@/components/SelectorPeriodo";
@@ -13,16 +14,19 @@ import { formatearFechaHora } from "@/lib/fechas";
 import { consultaDesdeFiltro, sinFiltro } from "@/lib/filtrosUrl";
 import {
   buscarIncidencias,
+  cancelarCobertura,
   cargarCatalogosFiltro,
+  listarCoberturas,
   listarVigilantes,
   listarZonasActivas,
   obtenerCargaPorZona,
   obtenerZonaDespliegue,
 } from "@/lib/servicios";
-import type { FiltroIncidencias, FiltroPeriodo } from "@/lib/tipos";
+import type { AsignacionTemporal, FiltroIncidencias, FiltroPeriodo, VigilanteZona } from "@/lib/tipos";
 import { useConsulta } from "@/lib/useConsulta";
 import { useFiltroUrl } from "@/lib/useFiltroUrl";
 import { nombreCompleto } from "../../personal/nombreCompleto";
+import AsignarCobertura from "./AsignarCobertura";
 import ReasignarVigilante, { type Reasignacion } from "./ReasignarVigilante";
 
 /** Incidencias recientes que se muestran; el resto se ve en el historial. */
@@ -35,6 +39,10 @@ const RECIENTES = 5;
  *
  * Desde aquí el Administrador y el Supervisor mueven un vigilante de esta zona a otra o traen uno de otra zona, con
  * confirmación. Mover a un vigilante no cambia la zona de sus incidencias pasadas.
+ *
+ * Coberturas temporales (RF-07): la tarjeta "En cobertura temporal" lista a quienes cubren esta zona (vigentes y
+ * programadas) y permite crear una cobertura con un vigilante de otra zona o cancelarla antes de tiempo. En "Por zona
+ * asignada" se marca a quien está cubriendo otra zona. El KPI de vigilantes activos cuenta la zona efectiva.
  */
 export default function PantallaZona({ idZona }: { idZona: number }) {
   const { filtro: filtroUrl, aplicar } = useFiltroUrl();
@@ -45,24 +53,39 @@ export default function PantallaZona({ idZona }: { idZona: number }) {
 
   const zona = useConsulta(useCallback(() => obtenerZonaDespliegue(idZona), [idZona]));
   const vigilantes = useConsulta(useCallback(() => listarVigilantes({ idZona }), [idZona]));
+  const coberturas = useConsulta(useCallback(() => listarCoberturas({ idZona }), [idZona]));
   const carga = useConsulta(useCallback(() => obtenerCargaPorZona(filtro), [filtro]));
   const recientes = useConsulta(useCallback(() => buscarIncidencias(filtro, 0, RECIENTES), [filtro]));
   const catalogos = useConsulta(cargarCatalogosFiltro);
 
   const [reasignacion, setReasignacion] = useState<Reasignacion | null>(null);
+  // Vigilantes activos para el diálogo de nueva cobertura; null si está cerrado
+  const [nuevaCobertura, setNuevaCobertura] = useState<VigilanteZona[] | null>(null);
+  const [cancelando, setCancelando] = useState<AsignacionTemporal | null>(null);
   const [preparando, setPreparando] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: "exito" | "error"; texto: string } | null>(null);
 
   const fila = carga.datos?.find((c) => c.idZona === idZona);
-  const activos = vigilantes.datos?.filter((v) => v.estadoActivo).length ?? null;
+  // Zona efectiva: los de la zona asignada que no cubren otra zona más los que cubren esta (lo cuenta la vista)
+  const activos = carga.datos ? (fila?.vigilantesActivos ?? 0) : null;
+  const enCobertura = fila?.vigilantesEnCobertura ?? 0;
   const zonaActiva = zona.datos?.estadoActivo ?? false;
 
   // Carga las listas que necesita el diálogo (zonas activas o vigilantes activos de otras zonas) y lo abre
   async function abrir(preparar: () => Promise<Reasignacion>) {
+    await cargarDialogo(async () => setReasignacion(await preparar()));
+  }
+
+  async function abrirCobertura() {
+    await cargarDialogo(async () => setNuevaCobertura(await listarVigilantes({ activo: true })));
+  }
+
+  // Muestra "preparando" mientras se cargan las opciones del diálogo; si fallan, avisa
+  async function cargarDialogo(accion: () => Promise<void>) {
     setMensaje(null);
     setPreparando(true);
     try {
-      setReasignacion(await preparar());
+      await accion();
     } catch {
       setMensaje({ tipo: "error", texto: "No se pudieron cargar las opciones. Intenta de nuevo." });
     } finally {
@@ -72,9 +95,18 @@ export default function PantallaZona({ idZona }: { idZona: number }) {
 
   function guardado(texto: string) {
     setReasignacion(null);
+    setNuevaCobertura(null);
+    setCancelando(null);
     setMensaje({ tipo: "exito", texto });
     vigilantes.recargar();
+    coberturas.recargar();
     carga.recargar();
+  }
+
+  async function confirmarCancelacion() {
+    if (!cancelando) return;
+    await cancelarCobertura(cancelando.idAsignacion);
+    guardado(`Se canceló la cobertura de ${cancelando.nombreVigilante}: vuelve a ${cancelando.nombreZonaBase ?? "su zona asignada"}.`);
   }
 
   if (zona.error) {
@@ -120,11 +152,11 @@ export default function PantallaZona({ idZona }: { idZona: number }) {
         <TarjetaKpi etiqueta="Incidencias del periodo" valor={carga.error ? "!" : (fila?.incidencias ?? 0)} cargando={carga.cargando} />
         <TarjetaKpi
           etiqueta="Vigilantes activos"
-          valor={activos}
-          cargando={vigilantes.cargando}
+          valor={carga.error ? "!" : activos}
+          cargando={carga.cargando}
           alerta={activos === 0}
           color={activos === 0 ? "#dc2626" : undefined}
-          detalle={activos === 0 ? "Sin vigilantes" : undefined}
+          detalle={activos === 0 ? "Sin vigilantes" : enCobertura > 0 ? `${enCobertura} en cobertura temporal` : undefined}
         />
         <TarjetaKpi
           etiqueta="Incidencias por vigilante"
@@ -134,7 +166,7 @@ export default function PantallaZona({ idZona }: { idZona: number }) {
       </div>
 
       <Tarjeta
-        titulo="Vigilantes asignados"
+        titulo="Por zona asignada"
         acciones={
           <Boton
             variante="secundario"
@@ -161,8 +193,13 @@ export default function PantallaZona({ idZona }: { idZona: number }) {
           <ul className="divide-y divide-slate-100" aria-label="Vigilantes de la zona">
             {vigilantes.datos?.map((v) => (
               <li key={v.idUsuario} data-vigilante={v.idUsuario} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span className="flex items-center gap-2 text-sm text-slate-800">
+                <span className="flex flex-wrap items-center gap-2 text-sm text-slate-800">
                   {nombreCompleto(v)} <EtiquetaEstado activo={v.estadoActivo} />
+                  {v.cobertura && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                      Cubriendo {v.cobertura.nombreZona} hasta {formatearFechaHora(v.cobertura.hasta)}
+                    </span>
+                  )}
                 </span>
                 {v.estadoActivo && (
                   <Boton
@@ -177,6 +214,58 @@ export default function PantallaZona({ idZona }: { idZona: number }) {
                     Mover a otra zona
                   </Boton>
                 )}
+              </li>
+            ))}
+          </ul>
+        </EstadoDatos>
+      </Tarjeta>
+
+      <Tarjeta
+        titulo="En cobertura temporal"
+        acciones={
+          <Boton variante="secundario" disabled={!zonaActiva || preparando || !zona.datos} onClick={abrirCobertura}>
+            Asignar cobertura temporal
+          </Boton>
+        }
+      >
+        <EstadoDatos
+          cargando={coberturas.cargando}
+          error={coberturas.error}
+          vacio={coberturas.datos?.length === 0}
+          mensajeVacio="Nadie cubre esta zona temporalmente."
+          onReintentar={coberturas.recargar}
+        >
+          <ul className="divide-y divide-slate-100" aria-label="Coberturas temporales de la zona">
+            {coberturas.datos?.map((c) => (
+              <li key={c.idAsignacion} data-cobertura={c.idAsignacion} className="flex flex-wrap items-start justify-between gap-2 py-2">
+                <div className="min-w-0 space-y-0.5 text-sm">
+                  <p className="flex flex-wrap items-center gap-2 text-slate-800">
+                    <span className="font-semibold">{c.nombreVigilante}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                        c.estado === "VIGENTE" ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {c.estado === "VIGENTE" ? "Vigente" : "Programada"}
+                    </span>
+                  </p>
+                  <p className="text-slate-600">
+                    {formatearFechaHora(c.desde)} → {formatearFechaHora(c.hasta)} · Zona asignada:{" "}
+                    {c.nombreZonaBase ?? "sin zona"}
+                  </p>
+                  <p className="break-words text-slate-500">{c.motivo}</p>
+                </div>
+                <Boton
+                  variante="secundario"
+                  className="px-3 py-1.5 text-sm"
+                  aria-label={`Cancelar cobertura: ${c.nombreVigilante}`}
+                  onClick={() => {
+                    setMensaje(null);
+                    setCancelando(c);
+                  }}
+                >
+                  Cancelar
+                </Boton>
               </li>
             ))}
           </ul>
@@ -233,6 +322,34 @@ export default function PantallaZona({ idZona }: { idZona: number }) {
 
       {reasignacion && (
         <ReasignarVigilante reasignacion={reasignacion} onGuardado={guardado} onCerrar={() => setReasignacion(null)} />
+      )}
+      {nuevaCobertura && zona.datos && (
+        <AsignarCobertura
+          zona={zona.datos}
+          vigilantes={nuevaCobertura}
+          onGuardado={guardado}
+          onCerrar={() => setNuevaCobertura(null)}
+        />
+      )}
+      {cancelando && (
+        <DialogoConfirmacion
+          titulo="Cancelar cobertura temporal"
+          textoConfirmar="Cancelar cobertura"
+          onConfirmar={confirmarCancelacion}
+          onCerrar={() => setCancelando(null)}
+        >
+          <p>
+            ¿Cancelar la cobertura de <strong>{cancelando.nombreVigilante}</strong> en{" "}
+            <strong>{cancelando.nombreZona}</strong> ({formatearFechaHora(cancelando.desde)} →{" "}
+            {formatearFechaHora(cancelando.hasta)})?
+          </p>
+          <p className="text-slate-600">
+            {cancelando.estado === "VIGENTE"
+              ? `Desde ahora vuelve a ${cancelando.nombreZonaBase ?? "su zona asignada"}.`
+              : "No llegará a empezar."}{" "}
+            La cobertura no se borra: queda registrada como cancelada.
+          </p>
+        </DialogoConfirmacion>
       )}
     </div>
   );
