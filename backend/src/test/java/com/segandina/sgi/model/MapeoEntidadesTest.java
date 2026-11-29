@@ -18,6 +18,7 @@ import org.hibernate.type.SqlTypes;
 import org.junit.jupiter.api.Test;
 
 import com.segandina.sgi.dao.AuditoriaDao;
+import com.segandina.sgi.dao.IncidenciaEstadoDao;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -39,6 +40,7 @@ class MapeoEntidadesTest {
 				Usuario.class, "usuario",
 				Incidencia.class, "incidencia",
 				Auditoria.class, "auditoria",
+				IncidenciaEstado.class, "incidencia_estado",
 				DespliegueZona.class, "v_despliegue_por_zona");
 
 		esperadas.forEach((clase, tabla) -> {
@@ -91,6 +93,44 @@ class MapeoEntidadesTest {
 	}
 
 	@Test
+	void historialDeEstadosEsInmutable() {
+		assertNotNull(IncidenciaEstado.class.getAnnotation(Immutable.class));
+		boolean tieneSetters = Arrays.stream(IncidenciaEstado.class.getMethods())
+				.anyMatch(m -> m.getName().startsWith("set"));
+		assertFalse(tieneSetters, "IncidenciaEstado no debe exponer setters");
+		for (Field campo : IncidenciaEstado.class.getDeclaredFields()) {
+			Column columna = campo.getAnnotation(Column.class);
+			JoinColumn union = campo.getAnnotation(JoinColumn.class);
+			if (columna != null) {
+				assertFalse(columna.updatable(), campo.getName() + " debe ser updatable = false");
+			}
+			if (union != null) {
+				assertFalse(union.updatable(), campo.getName() + " debe ser updatable = false");
+			}
+		}
+		Column fecha = campoColumna(IncidenciaEstado.class, "fechaHora");
+		assertFalse(fecha.insertable(), "fecha_hora del historial la asigna la BD");
+	}
+
+	@Test
+	void incidenciaEstadoDaoNoPermiteBorrar() {
+		boolean tieneBorrado = Arrays.stream(IncidenciaEstadoDao.class.getMethods())
+				.map(Method::getName)
+				.anyMatch(n -> n.startsWith("delete"));
+		assertFalse(tieneBorrado, "IncidenciaEstadoDao no debe exponer métodos delete");
+	}
+
+	@Test
+	void estadoDeAtencionLoEscribeSoloLaBaseDeDatos() {
+		Column estado = campoColumna(Incidencia.class, "estadoAtencion");
+		assertFalse(estado.insertable(), "estado_atencion no se inserta desde Java");
+		assertFalse(estado.updatable(), "estado_atencion no se actualiza desde Java");
+		boolean tieneSetter = Arrays.stream(Incidencia.class.getMethods())
+				.anyMatch(m -> m.getName().equals("setEstadoAtencion"));
+		assertFalse(tieneSetter, "el estado se cambia insertando un IncidenciaEstado");
+	}
+
+	@Test
 	void columnasDniSeMapeanComoChar8() throws NoSuchFieldException {
 		for (Field campo : List.of(Usuario.class.getDeclaredField("dni"),
 				Auditoria.class.getDeclaredField("dniIntentado"))) {
@@ -111,6 +151,14 @@ class MapeoEntidadesTest {
 		assertTrue(new Zona().getEstadoActivo());
 		assertTrue(new TipoEvento().getEstadoActivo());
 		assertTrue(new NivelGravedad().getEstadoActivo());
+	}
+
+	private static Column campoColumna(Class<?> clase, String campo) {
+		try {
+			return clase.getDeclaredField(campo).getAnnotation(Column.class);
+		} catch (NoSuchFieldException e) {
+			throw new AssertionError(clase.getSimpleName() + " sin el campo " + campo, e);
+		}
 	}
 
 }

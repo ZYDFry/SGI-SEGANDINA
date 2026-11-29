@@ -2,8 +2,13 @@ package com.segandina.sgi.model;
 
 import java.time.OffsetDateTime;
 
+import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.Generated;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -17,6 +22,10 @@ import jakarta.persistence.Table;
  * <p>
  * {@code fechaHora} es cuándo ocurrió el hecho; {@code fechaRegistro} es cuándo se guardó
  * y la asigna la base de datos ({@code DEFAULT now()}), por eso no se inserta ni actualiza desde Java.
+ * <p>
+ * Desde Java solo se insertan {@code fecha_hora, descripcion, id_tipo_evento, id_nivel_gravedad, id_usuario,
+ * id_zona} y se actualizan esas mismas sin {@code id_usuario}: son exactamente las columnas que el rol
+ * {@code app_sgi} tiene permitidas en la BD (permisos por columna, versión 1.3).
  */
 @Entity
 @Table(name = "incidencia")
@@ -52,6 +61,17 @@ public class Incidencia {
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "id_zona", nullable = false)
 	private Zona zona;
+
+	/**
+	 * Estado de atención actual (RF-10). Es una copia del último cambio de {@code incidencia_estado} que mantiene un
+	 * trigger de la BD: Java nunca la escribe y {@code app_sgi} no tiene permiso sobre esta columna. Se cambia
+	 * insertando un {@link IncidenciaEstado}.
+	 */
+	@Enumerated(EnumType.STRING)
+	@ColumnDefault("'REGISTRADA'")
+	@Generated
+	@Column(name = "estado_atencion", nullable = false, length = 20, insertable = false, updatable = false)
+	private EstadoAtencion estadoAtencion;
 
 	public Long getIdIncidencia() {
 		return idIncidencia;
@@ -111,6 +131,10 @@ public class Incidencia {
 
 	public void setZona(Zona zona) {
 		this.zona = zona;
+	}
+
+	public EstadoAtencion getEstadoAtencion() {
+		return estadoAtencion;
 	}
 
 	@Override
