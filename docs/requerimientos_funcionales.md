@@ -9,6 +9,7 @@ Fuente: SRS del Proyecto Integrador (RF-01 a RF-07, RNF-01 a RNF-05) más RF-08 
 | Iniciar sesión | Sí | Sí | Sí |
 | Gestionar usuarios (RF-02) | Sí | No | No |
 | Reasignar la zona de un Vigilante activo (RF-02, RF-07) | Sí | Sí | No |
+| Crear, cancelar y listar coberturas temporales de Vigilantes activos en otra zona (RF-02, RF-07) | Sí | Sí | No |
 | Registrar incidencia (RF-03) | Sí | No (propuesto) | Sí |
 | Ver historial y filtrar (RF-04) | Sí | Sí | No (propuesto) |
 | Ver mis incidencias: las que registró uno mismo (RF-04) | Sí | No | Sí |
@@ -21,8 +22,8 @@ Fuente: SRS del Proyecto Integrador (RF-01 a RF-07, RNF-01 a RNF-05) más RF-08 
 | Cambiar su propia contraseña | Sí | Sí | Sí |
 
 El Supervisor tiene, según las decisiones técnicas, "visualización de dashboard y reportes", y además puede mover
-vigilantes entre zonas desde la pantalla de despliegue de una zona (RF-07); no puede crear, editar ni desactivar
-usuarios. El Vigilante usa el formulario móvil y consulta solo las incidencias que registró ("Mis incidencias").
+vigilantes entre zonas y asignarles coberturas temporales desde la pantalla de despliegue de una zona (RF-07); no
+puede crear, editar ni desactivar usuarios. El Vigilante usa el formulario móvil y consulta solo las incidencias que registró ("Mis incidencias").
 
 El Administrador ve la misma información, más detallada por módulo y acción, en la pantalla "Roles y permisos"
 (`/roles-permisos`): una matriz de solo lectura con las condiciones que aplica el backend (zona asignada del
@@ -117,6 +118,11 @@ cada petición.
   - Mover a un vigilante no cambia sus incidencias pasadas: cada incidencia guarda su propia `id_zona`, así que el
     historial, el dashboard y los reportes siguen contándolas en la zona donde ocurrieron. Desde ese momento el
     Vigilante solo puede registrar en su zona nueva (RF-03).
+- **Cobertura temporal (Administrador y Supervisor):** para un reemplazo corto (descanso médico, vacaciones, refuerzo)
+  no se cambia la zona del Vigilante: se le asigna una cobertura temporal en otra zona con vigencia `[desde, hasta)`.
+  Su `id_zona` (zona asignada o "base") no cambia; mientras la cobertura está vigente su **zona efectiva** es la
+  cubierta, y al pasar `hasta` vuelve sola a la base, sin ningún proceso programado. Las reglas, el contrato y la
+  auditoría están en RF-07 ("Coberturas temporales").
 - **Criterios de aceptación:** crear, listar (con rol, zona y estado), editar y activar/desactivar; DNI duplicado devuelve error claro; un Supervisor o Vigilante recibe 403 en esas operaciones; el Supervisor sí puede reasignar la zona de un Vigilante activo.
 
 ## RF-03 Registro de incidencias (Prioridad: Alta)
@@ -128,13 +134,19 @@ cada petición.
   - `fecha_hora` (cuándo ocurrió): si no se envía, el backend usa la hora actual; no puede ser futura. `fecha_registro` la asigna la BD.
   - `descripcion` obligatoria y no vacía.
   - **Zona según el rol:**
-    - El Vigilante solo registra en su zona asignada. El formulario la muestra fija (título "Zona asignada" y una tarjeta con el
-      nombre y el distrito, sin selector) y envía su id; al abrirse vuelve a leer el usuario con `GET /api/auth/yo`, porque
-      el Administrador pudo reasignarla después del login. El backend lo verifica antes de buscar la zona pedida:
-      sin zona asignada → 400 "No tiene una zona asignada; avise al Administrador"; zona asignada inactiva → 400
-      "Su zona asignada está inactiva; avise al Administrador"; `idZona` distinto del asignado → 400 "Solo puede
-      registrar incidencias en su zona asignada". En los dos primeros casos el formulario muestra el aviso y deja
-      el botón de registro desactivado con el motivo.
+    - El Vigilante solo registra en su **zona efectiva**: la de su cobertura temporal vigente (RF-07) o, si no tiene,
+      su zona asignada. El formulario la muestra fija (título "Zona asignada", o "Zona que cubres" con el aviso
+      "Cubres temporalmente: <zona> hasta <fecha>" durante una cobertura, y una tarjeta con el nombre y el distrito,
+      sin selector) y envía su id; al abrirse vuelve a leer el usuario con `GET /api/auth/yo` (que trae `idZona` y
+      `cobertura: { idAsignacion, idZona, nombreZona, hasta }` o `null`), porque la zona pudo cambiar después del
+      login. El backend lo verifica antes de buscar la zona pedida:
+      - con cobertura vigente, `idZona` distinto del cubierto → 400 "Mientras dure su cobertura temporal solo puede
+        registrar incidencias en la zona asignada temporalmente" (aunque su zona asignada esté inactiva, registra en
+        la cubierta);
+      - sin cobertura: sin zona asignada → 400 "No tiene una zona asignada; avise al Administrador"; zona asignada
+        inactiva → 400 "Su zona asignada está inactiva; avise al Administrador"; `idZona` distinto del asignado → 400
+        "Solo puede registrar incidencias en su zona asignada". En los dos primeros casos el formulario muestra el
+        aviso y deja el botón de registro desactivado con el motivo.
     - El Administrador elige cualquier zona activa con el selector con búsqueda (su propia zona, si tiene, aparece
       primero con la marca "Tu zona").
   - Tipos y gravedades vienen de los catálogos (`tipo_evento`, `nivel_gravedad`).
@@ -306,21 +318,26 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
 ## RF-07 Control de despliegue (Prioridad: Alta)
 
 - **Descripción:** en el dashboard, vigilantes activos por zona frente a la carga de incidencias, para decidir
-  reasignaciones; y una pantalla por zona desde la que el Administrador y el Supervisor mueven vigilantes.
+  reasignaciones; y una pantalla por zona desde la que el Administrador y el Supervisor mueven vigilantes y les
+  asignan coberturas temporales en otra zona (reemplazos).
 - **Endpoints** (Administrador y Supervisor; Vigilante → 403, sin token → 401):
 
 | Endpoint | Contenido |
 |---|---|
-| `GET /api/dashboard/despliegue` | Sin filtros. `[{idZona, nombreZona, vigilantesActivos}]` de las zonas activas, ordenado por nombre. |
-| `GET /api/dashboard/carga-por-zona` | Filtros comunes. `[{idZona, nombreZona, incidencias, vigilantesActivos, incidenciasPorVigilante}]`. |
+| `GET /api/dashboard/despliegue` | Sin filtros. `[{idZona, nombreZona, vigilantesActivos, vigilantesEnCobertura}]` de las zonas activas, ordenado por nombre. |
+| `GET /api/dashboard/carga-por-zona` | Filtros comunes. `[{idZona, nombreZona, incidencias, vigilantesActivos, incidenciasPorVigilante, vigilantesEnCobertura}]`. |
 | `GET /api/dashboard/zonas/{idZona}` | Datos de una zona, activa o no (`{idZona, nombreZona, departamento, provincia, distrito, referencia, descripcion, estadoActivo}`); 404 si no existe. |
-| `GET /api/dashboard/vigilantes?idZona=&activo=` | Vigilantes con su zona: `[{idUsuario, nombres, apellidoPaterno, apellidoMaterno, idZona, nombreZona, estadoActivo}]`, ordenados por apellidos y nombres. Sin DNI ni contraseña. |
+| `GET /api/dashboard/vigilantes?idZona=&activo=` | Vigilantes con su zona asignada (`idZona` filtra por ella): `[{idUsuario, nombres, apellidoPaterno, apellidoMaterno, idZona, nombreZona, estadoActivo, cobertura}]`, ordenados por apellidos y nombres; `cobertura` es `{idAsignacion, idZona, nombreZona, hasta}` si cubre otra zona ahora, o `null`. Sin DNI ni contraseña. |
 | `PATCH /api/usuarios/{id}/zona` | Reasignación de zona de un Vigilante activo; reglas en RF-02. |
+| `POST /api/asignaciones-temporales` | Crea una cobertura temporal; reglas en "Coberturas temporales". |
+| `PATCH /api/asignaciones-temporales/{id}/cancelacion` | Cancela antes de tiempo una cobertura vigente o programada. |
+| `GET /api/asignaciones-temporales?idZona=&idUsuario=` | Coberturas vigentes y programadas (de una zona cubierta, de un vigilante o todas), ordenadas por inicio. |
 
 - **Reglas:**
-  - Los vigilantes activos salen de la vista `v_despliegue_por_zona` (cuenta usuarios con rol Vigilante y
-    `estado_activo = true` por zona activa; las zonas sin vigilantes aparecen con 0). Es el despliegue de hoy: no
-    depende del periodo.
+  - Los vigilantes activos salen de la vista `v_despliegue_por_zona`: cuenta los usuarios con rol Vigilante y
+    `estado_activo = true` en su **zona efectiva** (la de su cobertura temporal vigente o, si no tiene, su zona
+    asignada) por zona activa; las zonas sin vigilantes aparecen con 0. `vigilantesEnCobertura` dice cuántos de ellos
+    están por una cobertura. Es el despliegue de ahora: no depende del periodo.
   - **Carga por zona:** `incidencias` son las del periodo con los filtros de nivel y tipo; `incidenciasPorVigilante`
     = incidencias / vigilantes activos, redondeado a 2 decimales, y `null` si la zona no tiene vigilantes. Aparecen
     todas las zonas activas (con 0 incidencias si no tienen) y las inactivas que tengan incidencias en el periodo
@@ -330,18 +347,53 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
   por vigilante) usa los filtros del dashboard salvo la zona (resalta la elegida) y se ordena con un clic en cada
   encabezado. Cada zona enlaza a su pantalla `/despliegue/{idZona}` con el periodo y los filtros vigentes. La tarjeta
   "Vigilantes desplegados" enlaza a la zona filtrada, o a la tabla si no hay zona elegida.
-- **Pantalla de una zona** (`/despliegue/{idZona}`): datos de la zona, su carga en el periodo, los vigilantes asignados
-  (nombre y estado) y las 5 incidencias más recientes con "Ver en historial" (abre `/historial` filtrado por la zona
-  y el periodo). Desde aquí:
+- **Pantalla de una zona** (`/despliegue/{idZona}`): datos de la zona, su carga en el periodo (el KPI de vigilantes
+  activos cuenta la zona efectiva y dice "n en cobertura temporal"), los vigilantes "Por zona asignada" (nombre, estado
+  y, si cubren otra zona, "Cubriendo <zona> hasta <fecha>"), los que están "En cobertura temporal" en esta zona
+  (vigentes y programadas, con fechas, zona asignada y motivo) y las 5 incidencias más recientes con "Ver en historial"
+  (abre `/historial` filtrado por la zona y el periodo). Desde aquí:
   - "Mover a otra zona" junto a cada vigilante activo: se elige la zona destino (solo zonas activas distintas de la
     actual) y se confirma.
   - "Asignar vigilante de otra zona": se elige un vigilante activo de otra zona (con su zona actual) y se confirma.
     No está disponible si la zona está inactiva.
   - La confirmación indica el origen, el destino y que las incidencias ya registradas se quedan en la zona de origen.
-- **Criterios de aceptación:** al activar, desactivar o reasignar un vigilante, el conteo se actualiza en el siguiente
-  refresco (en la pantalla de la zona, al momento); la carga cambia con el periodo y los filtros; el Supervisor puede
-  reasignar un Vigilante activo y recibe 400 si intenta mover a otro rol; las incidencias pasadas del vigilante no
-  cambian de zona.
+  - "Asignar cobertura temporal": un vigilante activo de otra zona cubre esta entre "Desde" (por defecto, ahora) y
+    "Hasta" por un motivo; los avisos aparecen debajo de cada campo con las mismas reglas del backend. No está
+    disponible si la zona está inactiva.
+  - "Cancelar" junto a cada cobertura, con confirmación: la cobertura queda registrada como cancelada y el vigilante
+    vuelve a su zona asignada.
+- **Coberturas temporales** (tabla `asignacion_temporal`):
+  - Solo Administrador y Supervisor (Vigilante → 403, sin token → 401), sobre usuarios con rol Vigilante y activos;
+    quién la crea o la cancela se toma del token.
+  - `POST /api/asignaciones-temporales` con `{ idUsuario, idZona, desde, hasta, motivo }` (fechas ISO 8601 con offset).
+    Reglas, cada una con 400 y su motivo: el usuario no es Vigilante ("Solo se puede asignar temporalmente a un
+    Vigilante") o está inactivo; `idZona` igual a su zona asignada (`idZona: debe ser distinta de la zona base del
+    Vigilante`), inexistente o inactiva; `desde` en el pasado, con 2 minutos de tolerancia (`desde: no puede estar en
+    el pasado`); `hasta` no posterior a `desde` (`hasta: debe ser posterior al inicio`) o más de 31 días después
+    (`hasta: la cobertura no puede durar más de 31 días`); `motivo` obligatorio de 10 a 300 caracteres sin los espacios
+    de los extremos; cruce con otra cobertura no cancelada del mismo vigilante ("El Vigilante ya tiene una cobertura
+    que se cruza con esas fechas"). Usuario inexistente → 404. Responde 201 con
+    `{ idAsignacion, idUsuario, nombreVigilante, idZonaBase, nombreZonaBase, idZona, nombreZona, desde, hasta, motivo,
+    estado, registradoPor, fechaRegistro, fechaCancelacion }` (sin DNI ni contraseña), con `estado` `PROGRAMADA`,
+    `VIGENTE`, `VENCIDA` o `CANCELADA`.
+  - La vigencia es `[desde, hasta)`: a la hora `hasta` ya venció. Una cobertura vence sola: no hay procesos
+    programados ni se escribe nada al vencer. Dos coberturas contiguas (una termina cuando empieza la otra) no se cruzan.
+  - `PATCH /api/asignaciones-temporales/{id}/cancelacion` (sin cuerpo): solo vigentes o programadas; ya cancelada → 400
+    "La asignación temporal ya fue cancelada"; vencida → 400 "La asignación temporal ya venció"; inexistente → 404.
+    Guarda `fecha_cancelacion` y quién; `desde` y `hasta` no cambian. No hay `DELETE`.
+  - Si la zona cubierta se desactiva, la cobertura deja de contar y el vigilante vuelve a su zona asignada.
+  - La zona asignada del vigilante y sus incidencias pasadas no cambian: cada incidencia guarda la zona donde se
+    registró.
+  - Se audita `ASIGNAR_TEMPORAL` con `{idAsignacion, idUsuario, zonaBase: {idZona, nombreZona}, zonaCubierta:
+    {idZona, nombreZona}, desde, hasta, motivo}` y `CANCELAR_ASIGNACION_TEMPORAL` con `{idAsignacion, idUsuario,
+    zonaCubierta, desde, hastaOriginal, fechaCancelacion}`. El vencimiento no genera fila: se deduce de `hasta`.
+  - En la base, una restricción `EXCLUDE` impide coberturas cruzadas del mismo vigilante (aunque lleguen dos a la
+    vez) y un trigger impide borrar filas o cambiar algo que no sea la cancelación (ver `docs/modelo_datos.sql`).
+- **Criterios de aceptación:** al activar, desactivar, reasignar o cubrir con un vigilante, el conteo se actualiza en el
+  siguiente refresco (en la pantalla de la zona, al momento); la carga cambia con el periodo y los filtros; el
+  Supervisor puede reasignar un Vigilante activo y recibe 400 si intenta mover a otro rol; durante una cobertura el
+  vigilante cuenta y registra en la zona cubierta y, al terminar, en la suya sin intervención; las incidencias pasadas
+  del vigilante no cambian de zona.
 
 ## RF-08 Auditoría / logs (Prioridad: no definida en el SRS del Word)
 

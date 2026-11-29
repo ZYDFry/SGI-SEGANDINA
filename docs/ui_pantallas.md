@@ -19,7 +19,7 @@ Nota: este archivo se basa en el "Prompt Maestro para Generación de UI" y el do
 | `/incidencias/nueva` | Formulario de registro (Mobile-First) | Vigilante, Administrador | RF-03 |
 | `/incidencias/mias` | Mis incidencias: las registradas por el usuario de la sesión, con corrección durante 15 minutos (Mobile-First) | Vigilante, Administrador | RF-04, RF-03 |
 | `/dashboard` | Dashboard gerencial (Desktop) | Administrador, Supervisor | RF-05, RF-07 |
-| `/despliegue/[idZona]` | Despliegue de una zona: personal, carga y reasignación (se llega desde el dashboard) | Administrador, Supervisor | RF-07, RF-02 |
+| `/despliegue/[idZona]` | Despliegue de una zona: personal, carga, reasignación y coberturas temporales (se llega desde el dashboard) | Administrador, Supervisor | RF-07, RF-02 |
 | `/historial` | Historial de incidencias con filtros y exportación | Administrador, Supervisor | RF-04, RF-06 |
 | `/historial/auditoria` | Pestaña de auditoría del historial | Administrador | RF-08 |
 | `/personal` | Gestión de personal | Administrador | RF-02 |
@@ -66,6 +66,8 @@ Tras el login: Vigilante a `/incidencias/nueva`; Administrador y Supervisor a `/
     zona asignada o con la zona inactiva, la tarjeta muestra el aviso ("No tienes una zona asignada; avisa al
     Administrador." / "Tu zona asignada está inactiva; avisa al Administrador.") y el botón de registro queda
     desactivado con el motivo debajo.
+  - Vigilante con una cobertura temporal vigente: título "Zona que cubres", aviso "Cubres temporalmente: <zona> hasta
+    <fecha y hora>. Después vuelves a tu zona asignada." y la tarjeta con la zona cubierta; se registra en ella.
   - Administrador: desplegable con búsqueda de las zonas activas (su propia zona, si tiene, primero con "Tu zona").
 - Selectores rápidos como botones para Tipo de evento y Nivel de gravedad (los de gravedad con color).
 - Campo de descripción y botón de registro grande y destacado.
@@ -125,9 +127,18 @@ Tras el login: Vigilante a `/incidencias/nueva`; Administrador y Supervisor a `/
 - Encabezado con "← Volver al dashboard", nombre de la zona con su estado, ubicación, referencia y descripción; el
   menú marca "Dashboard".
 - Selector de periodo y chips de los filtros llegados del dashboard (tipo y gravedad).
-- Tres KPI: incidencias del periodo, vigilantes activos (rojo si es 0) e incidencias por vigilante.
-- "Vigilantes asignados": nombre y estado (Activo / Inactivo) de cada vigilante. Cada activo tiene "Mover a otra
-  zona"; arriba, "Asignar vigilante de otra zona" (desactivado si la zona está inactiva, con un aviso).
+- Tres KPI: incidencias del periodo, vigilantes activos en la zona efectiva (rojo si es 0; debajo, "n en cobertura
+  temporal" si hay) e incidencias por vigilante.
+- "Por zona asignada": nombre y estado (Activo / Inactivo) de cada vigilante cuya zona asignada es esta; si cubre otra
+  zona, la marca "Cubriendo <zona> hasta <fecha>". Cada activo tiene "Mover a otra zona"; arriba, "Asignar vigilante
+  de otra zona" (desactivado si la zona está inactiva, con un aviso).
+- "En cobertura temporal": quienes cubren esta zona, vigentes y programados, con la etiqueta Vigente / Programada,
+  "desde → hasta", su zona asignada y el motivo, y "Cancelar" (confirmación "¿Cancelar la cobertura de … en …?" que
+  dice a qué zona vuelve y que la cobertura queda registrada como cancelada). Arriba, "Asignar cobertura temporal"
+  (desactivado si la zona está inactiva): diálogo con el vigilante (activos de otras zonas, con su zona asignada o la
+  que cubren), "Desde" (por defecto, ahora), "Hasta" (ayuda "Máximo 31 días. A esa hora vuelve a su zona asignada.")
+  y "Motivo" con contador; los avisos van debajo de cada campo con las mismas reglas del backend y los rechazos de la
+  API (p. ej. una cobertura que se cruza con otra) aparecen bajo su campo.
 - Reasignación en dos pasos: diálogo con un selector con búsqueda (zonas activas distintas de la actual, o vigilantes
   activos de otras zonas con su zona actual), aviso "Elige una zona" / "Elige un vigilante" debajo del campo si se
   continúa sin elegir, y confirmación "¿Mover a … de … a …?" que avisa que las incidencias ya registradas se quedan

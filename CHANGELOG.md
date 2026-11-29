@@ -12,6 +12,67 @@ Formato de cada entrada:
 - Pendientes o problemas conocidos
 ```
 
+## [2026-11-29] RF-02, RF-03 y RF-07 — resultados de las pruebas de las coberturas
+- Qué se hizo:
+  - Se ejecutaron en Supabase las migraciones v1.3 y v1.4 y la corrida `pruebas\ejecutar-todo.cmd` (solo lectura):
+    Newman 50 de 50 y Playwright 62 de 63.
+  - CP-161 falló por un error de la prueba: pulsaba "Asignar cobertura" para ver los avisos, pero con avisos visibles
+    el botón está desactivado. La prueba ahora sale de cada campo, comprueba los avisos y que el botón esté desactivado,
+    y no envía nada; CP-161, CP-162, CP-120 y CP-122 pasan.
+  - El diálogo "Asignar cobertura temporal" explica junto al botón desactivado el primer aviso ("Revisa el campo
+    Vigilante: Elige un vigilante"), con `MotivoDesactivado`, como los demás formularios.
+  - `pruebas\ejecutar-todo.cmd` volvió a tener fines de línea CRLF: con LF, `cmd.exe` lo leía mal ("em", "f", "cho" no
+    se reconoce).
+- Archivos clave: `frontend/src/app/(privado)/despliegue/[idZona]/AsignarCobertura.tsx`, `frontend/e2e/cobertura.spec.ts`,
+  `pruebas/ejecutar-todo.cmd`, `docs/plan_pruebas_integrales.md`.
+- Cómo probarlo: `pruebas\ejecutar-todo.cmd --temporal` (CP-148 a CP-153 contra Supabase, con `E2E_ADMIN_*` y
+  `E2E_VIGILANTE_*`).
+- Corrida de las 15:40 (solo lectura): Newman 50 de 50 y Playwright 61 de 63, con CP-161 y CP-162 aprobados.
+  - DEF-02 corregido: `capturarAlFallar()` en `frontend/e2e/ayudas.ts` termina cada prueba con
+    `page.unrouteAll({ behavior: "ignoreErrors" })`, así una simulación de `/api/auth/yo` que quedó esperando al backend
+    ya no hace fallar la prueba ("route.fetch: Test ended"). CP-89, CP-105, CP-125, CP-128 y CP-162 repetidos 3 veces:
+    24 de 24.
+  - DEF-03 (CP-38, historial en "Cargando…" más de 10 s): no se reprodujo (3 de 3, unos 3 s); respuesta lenta puntual.
+- Pendientes: Newman `--temporal`.
+
+## [2026-11-29] RF-02, RF-03 y RF-07 — asignación temporal de vigilantes (coberturas)
+- Qué se hizo:
+  - Base 1.4: tabla `asignacion_temporal` (vigencia `[desde, hasta)`, motivo, quién la creó y quién la canceló) con
+    `hasta > desde`, máximo 31 días, `EXCLUDE` contra coberturas cruzadas del mismo vigilante (extensión
+    `btree_gist`), trigger que impide borrar y solo deja escribir la cancelación, índices, RLS y permisos por columna
+    para `app_sgi`. `v_despliegue_por_zona` cuenta a cada Vigilante en su zona efectiva y trae
+    `vigilantes_en_cobertura`.
+  - Zona efectiva de un Vigilante: la de su cobertura vigente (con la zona cubierta activa) o su zona asignada. La usan
+    el registro de incidencias (400 "Mientras dure su cobertura temporal solo puede registrar incidencias en la zona
+    asignada temporalmente"), `GET /api/auth/yo` (campo `cobertura`) y el despliegue. Vence sola al pasar `hasta`, sin
+    procesos programados. La zona asignada y las incidencias pasadas no cambian; la corrección sigue usando la zona de
+    la incidencia.
+  - `/api/asignaciones-temporales` (Administrador y Supervisor; Vigilante 403): `POST` (201; 400 por fechas, 31 días,
+    motivo, zona, rol, estado o cruce; 404), `PATCH /{id}/cancelacion` (solo vigentes o programadas) y `GET` con
+    `idZona` e `idUsuario`. Sin `DELETE`. Auditoría `ASIGNAR_TEMPORAL` y `CANCELAR_ASIGNACION_TEMPORAL`.
+  - Despliegue: `vigilantesEnCobertura` en `/despliegue` y `/carga-por-zona`; `cobertura` en `/vigilantes`.
+  - Frontend: pantalla de zona con "Por zona asignada" ("Cubriendo … hasta …"), "En cobertura temporal" (crear con
+    `AsignarCobertura`, cancelar con confirmación) y KPI por zona efectiva; el formulario de registro muestra "Cubres
+    temporalmente: <zona> hasta <fecha>" y fija la zona cubierta; la tabla del dashboard muestra "n en cobertura
+    temporal". `validarCobertura` en `validaciones.ts` con los límites y mensajes del backend.
+  - Pruebas: JUnit (421 tests, todos aprobados), 13 peticiones Postman nuevas y el modo Newman `--temporal`, Playwright
+    CP-161 y CP-162 (API simulada), casos CP-148 a CP-153 completados y CP-161, CP-162 nuevos en el plan de pruebas.
+  - Documentación: requerimientos (roles, RF-02, RF-03, RF-07), modelo de datos 1.4, referencia de clases, arquitectura,
+    pantallas, plan de pruebas y README de evidencias.
+- Archivos clave: `docs/migraciones/v1.4_asignacion_temporal.sql`, `docs/modelo_datos.sql`,
+  `backend/.../model/AsignacionTemporal.java`, `dao/AsignacionTemporalDao.java`,
+  `service/AsignacionTemporalService.java` + `impl/AsignacionTemporalServiceImpl.java`,
+  `controller/AsignacionTemporalController.java`, `IncidenciaServiceImpl.java`,
+  `frontend/src/app/(privado)/despliegue/[idZona]/AsignarCobertura.tsx`, `PantallaZona.tsx`,
+  `incidencias/nueva/FormularioIncidencia.tsx`, `frontend/e2e/cobertura.spec.ts`, `pruebas/scripts/coleccion.mjs`.
+- Cómo probarlo: `cd backend && .\mvnw.cmd -q verify`; `cd frontend && npm run lint && npm run build`; ejecutar la
+  migración v1.4 en Supabase (Partes 1 a 3) y luego `cd pruebas && npm run newman:temporal` (con `E2E_ADMIN_*` y
+  `E2E_VIGILANTE_*`) y `cd frontend && npx playwright test e2e/cobertura.spec.ts e2e/despliegue.spec.ts`.
+- Pendientes: ejecutar en Supabase la migración v1.3 y después la v1.4, antes de arrancar este backend contra la base
+  real (sin la v1.4, el login, `/yo`, el registro del Vigilante, el despliegue y `/api/asignaciones-temporales` fallan,
+  porque consultan la tabla y la columna nuevas); correr Newman
+  `--temporal` y Playwright CP-161 y CP-162, que no se ejecutaron por falta de las variables `E2E_*` en esta sesión.
+
 ## [2026-11-29] RF-10 — backend de la gestión del caso
 - Qué se hizo:
   - `POST /api/incidencias/{id}/estados` (Supervisor y Administrador; Vigilante 403):

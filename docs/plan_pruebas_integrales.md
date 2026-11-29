@@ -13,9 +13,10 @@ El plan define los casos de prueba (`CP-xx`), cómo se ejecutan, qué evidencia 
 terminada la etapa de pruebas.
 
 RF-01 a RF-09 están construidos (Fases 1 a 8) y el backend de RF-10 (gestión del caso) también: sus casos de API
-se ejecutaron con JUnit y sus pantallas siguen pendientes. Para lo que sigue, el plan deja los casos **diseñados** en
-estado "Pendiente": la asignación temporal de vigilantes y las pruebas de humo en producción después del despliegue
-(Fase 9). Se ejecutan cuando la función exista o el sistema esté desplegado.
+se ejecutaron con JUnit y sus pantallas siguen pendientes. La asignación temporal de vigilantes (coberturas) está
+construida en el backend y el frontend: sus casos de API se ejecutaron con JUnit y faltan Newman (tras la migración
+v1.4) y Playwright. Las pruebas de humo en producción quedan **diseñadas** en estado "Pendiente" hasta el despliegue
+(Fase 9).
 
 ### 1.2 Alcance
 
@@ -31,7 +32,7 @@ estado "Pendiente": la asignación temporal de vigilantes y las pruebas de humo 
 | RF-08 Auditoría | Registro de cada acción, consulta con filtros, inmutabilidad (triggers, privilegios de `app_sgi`, RLS). |
 | RF-09 Zonas y catálogos | Zonas, tipos de evento y niveles de gravedad: alta, edición, baja lógica, búsqueda. |
 | RF-10 Gestión del caso | Estados del caso (REGISTRADA, EN_ATENCION, RESUELTA, CERRADA), reapertura, permisos, filtros y KPI de gestión. Backend ejecutado con JUnit; pantallas pendientes (sección 5.19). |
-| Asignación temporal de vigilantes (diseñado) | Cobertura de otra zona por un periodo, con vencimiento automático. Casos en "Pendiente" (sección 5.20). |
+| Asignación temporal de vigilantes (RF-02, RF-03, RF-07) | Cobertura de otra zona por un periodo `[desde, hasta)`, con vencimiento automático, cancelación, zona efectiva en el registro y el despliegue, y auditoría. Backend ejecutado con JUnit; Newman y Playwright pendientes (sección 5.20). |
 | RNF-01 Seguridad y trazabilidad | Endpoints protegidos, contraseña nunca expuesta, auditoría inmutable, CORS. |
 | RNF-03 Usabilidad | Mobile-First en el formulario del vigilante, escritorio en las pantallas de gerencia. |
 | RNF-04 Rendimiento | Registrar una incidencia o descargar un reporte en menos de 3 s con red móvil. |
@@ -121,8 +122,9 @@ Cómo correrla:
 
 Todas las pantallas de RF-01 a RF-09 existen (login, cambio de contraseña, registro, Mis incidencias, dashboard,
 pantalla de zona, historial, auditoría, personal, catálogos y roles y permisos). Los casos de API de RF-10 se ejecutaron con
-JUnit (sección 5.19); los de sus pantallas, de la asignación temporal y de producción quedan pendientes hasta que la
-función exista o el sistema esté desplegado (secciones 5.19 a 5.21).
+JUnit (sección 5.19); los de sus pantallas y de producción quedan pendientes hasta que la función exista o el sistema
+esté desplegado (secciones 5.19 y 5.21). Los de la asignación temporal se ejecutaron con JUnit y esperan la migración
+v1.4 para Newman y las variables de prueba para Playwright (sección 5.20).
 
 ## 4. Criterios de entrada y salida
 
@@ -510,19 +512,24 @@ para después de ejecutarla. CP-145 y CP-147 dependen de las pantallas, que toda
 | CP-146 | RF-10, RF-08 | API | Transiciones de CP-135 y CP-138. | 1. `GET /api/auditoria` filtrado por la acción de cambio de estado. | — | Una fila por transición con `{idIncidencia, estadoAnterior, estadoNuevo, resultado}` (`resultado` en `null` salvo al resolver). El comentario y el motivo de la reapertura no se repiten en la auditoría: quedan en el historial de estados del caso. | JUnit, 29/11/2026: aprobado (detalle exacto de la auditoría, sin comentario; sin auditoría si la transición se rechaza). Newman ("Cambiar Estado Incidencia", `--completo`) pendiente de la migración. | Aprobado | GestionCasoServiceImplTest |
 | CP-147 | RF-10 | E2E | Sesiones de Supervisor y de Vigilante. | 1. El Supervisor abre el caso desde el historial, lo pasa a EN_ATENCION y luego a RESUELTA con comentario y resultado. 2. El Vigilante autor abre Mis incidencias. | — | 1: el modal valida los campos obligatorios, guarda y el historial muestra el estado nuevo. 2: ve el estado RESUELTA. | La API está lista (detalle con `accionesPermitidas` y los resultados que se pueden elegir); falta la pantalla. | Planificado | — |
 
-### 5.20 Asignación temporal de vigilantes (diseñado)
+### 5.20 Asignación temporal de vigilantes (RF-02, RF-03, RF-07)
 
-Casos diseñados para que un Vigilante cubra otra zona durante un periodo y vuelva solo a la suya al vencer. Aún no
-está construida; quedan en "Pendiente".
+Un Vigilante cubre otra zona durante `[desde, hasta)` y vuelve solo a su zona asignada al vencer. Los casos de API
+necesitan la base 1.4 (`docs/migraciones/v1.4_asignacion_temporal.sql`, ejecutada en Supabase el 29/11/2026). Con Newman, la lectura cubre el listado, el
+403 del Vigilante y un 400 (no escriben); `npm run newman:temporal` (con las sesiones del Administrador y del
+Vigilante) agrega el resto: crea una cobertura vigente de 30 minutos del Vigilante de prueba en otra zona y la cancela
+al final (deja 1 cobertura cancelada y 2 filas de auditoría; no registra incidencias ni cambia su zona asignada).
 
 | ID | RF | Tipo | Precondición | Pasos | Datos de prueba | Resultado esperado | Resultado obtenido | Estado | Evidencia |
 |---|---|---|---|---|---|---|---|---|---|
-| CP-148 | RF-07, RF-02 | SEG | Tokens de los tres roles; Vigilante activo con zona. | 1. Crear una asignación temporal como Administrador. 2. Como Supervisor. 3. Como Vigilante. | Zona destino activa, vigencia futura. | 1 y 2: 201 con la asignación. 3: 403. | | Pendiente | — |
-| CP-149 | RF-07 | API | Token de Supervisor. | 1. `desde` posterior a `hasta`. 2. `desde` en el pasado. 3. Vigencia que se cruza con otra del mismo vigilante. 4. Zona destino inactiva o igual a la propia. 5. Vigilante inactivo. | — | 400 en todos con el motivo; no se guarda nada. | | Pendiente | — |
-| CP-150 | RF-07, RF-03 | API | Asignación vigente del Vigilante a la zona B (su zona es A). | 1. Registrar en B. 2. Registrar en A. 3. `GET /api/auth/yo`. | — | 1: 201. 2: 400 (durante la vigencia registra solo en la zona cubierta). 3: muestra la zona cubierta y hasta cuándo. | | Pendiente | — |
-| CP-151 | RF-07 | API | Asignación cuyo `hasta` ya pasó. | 1. Sin intervención, registrar en A. 2. Registrar en B. | — | 1: 201 (volvió a su zona). 2: 400. El vencimiento no necesita un proceso manual. | | Pendiente | — |
-| CP-152 | RF-07, RF-05 | API | Asignación vigente. | 1. Despliegue y carga por zona. | — | El vigilante cuenta en la zona cubierta durante la vigencia y en la suya después. | | Pendiente | — |
-| CP-153 | RF-07, RF-08 | API | Asignación creada y vencida. | 1. Consultar la auditoría. | — | Fila de creación con vigilante, zonas y vigencia; el vencimiento queda registrado sin autor humano o se deduce de la vigencia, según el diseño. | | Pendiente | — |
+| CP-148 | RF-07, RF-02 | SEG | Tokens de los tres roles; Vigilante activo con zona. | 1. `POST /api/asignaciones-temporales` como Administrador. 2. Como Supervisor. 3. Como Vigilante. 4. `GET /api/asignaciones-temporales`. | Zona destino activa distinta de la suya; vigencia futura o desde ahora; motivo de 10 a 300 caracteres. | 1 y 2: 201 con la cobertura (`estado` VIGENTE o PROGRAMADA, `idZonaBase` sin cambios, sin DNI ni `contrasena`). 3: 403. 4: solo vigentes y programadas. | JUnit 29/11/2026 (`AsignacionTemporalControllerTest`): 201 de ambos roles con el autor del token, 403 del Vigilante en crear, cancelar y listar, 401 sin token. Newman 29/11/2026 contra Supabase (base 1.4, solo lectura): listado 200 sin DNI y 403 del Vigilante al crear. | Aprobado (JUnit y Newman de lectura); el 201 contra Supabase, con `--temporal` | Newman |
+| CP-149 | RF-07 | API | Token de Supervisor. | 1. `hasta` igual o anterior a `desde`. 2. `desde` en el pasado (más de 2 minutos). 3. Más de 31 días. 4. Motivo de menos de 10 caracteres. 5. Vigencia que se cruza con otra del mismo vigilante. 6. Zona destino inactiva o igual a la suya. 7. Vigilante inactivo u otro rol. | — | 400 en todos con el motivo (los de fecha y motivo con el campo en `detalles`: `desde: no puede estar en el pasado`, `hasta: debe ser posterior al inicio`, `hasta: la cobertura no puede durar más de 31 días`); no se guarda ni se audita. Dos coberturas contiguas (una termina cuando empieza la otra) sí se aceptan. | JUnit 29/11/2026 (`AsignacionTemporalServiceImplTest`, `AsignacionTemporalDaoTest`): todas las reglas; el cruce detectado por la BD en dos altas simultáneas → 400. Newman 29/11/2026 contra Supabase (solo lectura): inicio en el pasado → 400 `desde: no puede estar en el pasado`. | Aprobado (JUnit y Newman de lectura); el cruce contra Supabase, con `--temporal` | Newman |
+| CP-150 | RF-07, RF-03 | API | Cobertura vigente del Vigilante en la zona B (su zona asignada es A). | 1. Registrar en B. 2. Registrar en A. 3. `GET /api/auth/yo`. | — | 1: 201. 2: 400 "Mientras dure su cobertura temporal solo puede registrar incidencias en la zona asignada temporalmente". 3: `cobertura` con la zona B y `hasta`; `idZona` sigue siendo A. | JUnit 29/11/2026 (`IncidenciaServiceImplTest`, `AuthServiceImplTest`, `AuthControllerTest`): 201 en B, 400 en A, B aunque A esté inactiva; `/yo` con la cobertura. | Aprobado (JUnit); contra Supabase, pendiente de Newman `--temporal` (la base 1.4 ya está migrada) | Newman |
+| CP-151 | RF-07 | API | Cobertura cuyo `hasta` ya pasó (o cancelada). | 1. Sin intervención, `GET /api/auth/yo`. 2. Registrar en A. 3. Registrar en B. | — | 1: sin `cobertura`. 2: 201 (volvió a su zona). 3: 400. El vencimiento no necesita ningún proceso: a la hora `hasta` ya no está vigente. | JUnit 29/11/2026 (`AsignacionTemporalDaoTest`, `AsignacionTemporalServiceImplTest`, `IncidenciaServiceImplTest`): vigencia antes, durante y después con `hasta` exclusivo; registro tras vencer. | Aprobado (JUnit); contra Supabase, pendiente de Newman `--temporal` (la base 1.4 ya está migrada) | Newman |
+| CP-152 | RF-07, RF-05 | API | Cobertura vigente. | 1. `GET /api/dashboard/despliegue` y `/carga-por-zona`. 2. `GET /api/dashboard/vigilantes?idZona=A`. 3. `GET /api/asignaciones-temporales?idZona=B`. | — | 1: el vigilante cuenta en B (`vigilantesEnCobertura` ≥ 1) y no en A durante la vigencia; después, en A. 2: aparece con `cobertura` hacia B. 3: aparece VIGENTE. | JUnit 29/11/2026 (`DespliegueServiceImplTest`, `DashboardServiceImplTest`, `AsignacionTemporalDaoTest`). La vista se comprueba con la Parte 3 de la migración v1.4. | Aprobado (JUnit); contra Supabase, pendiente de Newman `--temporal` (la base 1.4 ya está migrada) | Newman |
+| CP-153 | RF-07, RF-08 | API | Cobertura creada. | 1. `PATCH /api/asignaciones-temporales/{id}/cancelacion`. 2. Otra vez. 3. Consultar la auditoría con `ASIGNAR_TEMPORAL` y `CANCELAR_ASIGNACION_TEMPORAL`. | — | 1: 200 CANCELADA con `fechaCancelacion` (la fila no se borra). 2: 400 "La asignación temporal ya fue cancelada". 3: fila de creación con vigilante, zona asignada, zona cubierta, vigencia y motivo; fila de cancelación con `hastaOriginal` y `fechaCancelacion`. El vencimiento no genera fila: se deduce de `hasta`. | JUnit 29/11/2026 (`AsignacionTemporalServiceImplTest`): detalle exacto de ambas filas; vencida → 400; inexistente → 404. | Aprobado (JUnit); contra Supabase, pendiente de Newman `--temporal` (la base 1.4 ya está migrada) | Newman |
+| CP-161 | RF-07 | E2E | Sesión de Supervisor; API simulada con `page.route`. | 1. Abrir `/despliegue/{id}`. 2. "Asignar cobertura temporal" con datos inválidos. 3. Con datos válidos. 4. "Cancelar" una cobertura y confirmar. | Datos ficticios E2E. | 1: KPI con "1 en cobertura temporal"; "Cubriendo <zona> hasta <fecha>" junto al vigilante que está fuera; "En cobertura temporal" con la cobertura vigente. 2: avisos debajo de cada campo ("Elige un vigilante", "Debe ser posterior al inicio", "La cobertura no puede durar más de 31 días", "No puede estar en el pasado", "Debe tener al menos 10 caracteres") y no se envía nada. 3: solo vigilantes activos de otras zonas; un POST con la zona de la pantalla y las fechas con offset; la cobertura aparece como Programada. 4: confirmación con la zona a la que vuelve; un PATCH a `/cancelacion` (ningún DELETE). Con avisos visibles el botón "Asignar cobertura" queda desactivado y explica "Revisa el campo …". | Playwright 29/11/2026: en la corrida completa falló por un error de la prueba (pulsaba el botón desactivado); corregida, aprobada en la nueva ejecución. | Aprobado | CP-161_coberturas_de_la_zona.png, CP-161_validaciones_cobertura.png, CP-161_confirmar_cancelacion.png, CP-161_cobertura_cancelada.png |
+| CP-162 | RF-03, RF-07 | E2E | Sesión de Vigilante a 360 px; `/api/auth/yo` con una cobertura vigente (simulado). | 1. Abrir `/incidencias/nueva`. 2. Registrar (registro simulado). | Datos ficticios E2E. | 1: título "Zona que cubres", aviso "Cubres temporalmente: <zona> hasta <fecha>" y la zona cubierta fija. 2: el POST va a la zona cubierta. | Playwright 29/11/2026: aprobado. | Aprobado | CP-162_formulario_en_cobertura.png |
 
 ### 5.21 Pruebas en producción (humo, después del despliegue final)
 
@@ -550,7 +557,7 @@ Supabase. Usan las cuentas de prueba de cada rol y dejan, como mucho, una incide
 
 ## 6. Pruebas existentes y cómo ejecutarlas
 
-### 6.1 Backend (`backend/src/test/java/com/segandina/sgi`, 369 tests)
+### 6.1 Backend (`backend/src/test/java/com/segandina/sgi`, 421 tests)
 
 | Tipo | Archivos | Qué prueban |
 |---|---|---|
@@ -558,6 +565,7 @@ Supabase. Usan las cuentas de prueba de cada rol y dejan, como mucho, una incide
 | Unitaria (sin BD ni mocks) | `dto/request/RangoFechasTest` (13), `export/ExcelExportadorTest` (3), `export/PdfExportadorTest` (3), `model/MapeoEntidadesTest` (9) | Cálculo de periodos en hora de Lima y validaciones del rango; contenido de los archivos Excel y PDF (con `FilasPrueba` como datos); mapeo de entidades (`CHAR(8)`, valores por defecto). |
 | Integración de controllers (`@WebMvcTest` + MockMvc, seguridad real) | `controller/AuthControllerTest` (8), `UsuarioControllerTest` (23), `DashboardControllerTest` (20), `ReporteControllerTest` (6), `ZonaControllerTest` (4), `AuditoriaControllerTest` (12), `IncidenciaControllerTest` (6); `config/CorsConfigTest` (3) | Rutas, códigos 200/201/204/400/401/403/404/409, formato de error, reglas por rol y contraseña pendiente, cabeceras de descarga, CORS. |
 | Integración con base de datos (`@DataJpaTest` contra H2 en modo PostgreSQL) | `dao/IncidenciaDaoTest` (8), `dao/AuditoriaDaoTest` (2), `service/impl/AuditoriaServiceImplTest` (12), `service/impl/ZonaServiceImplTest` (22), `service/impl/NivelGravedadServiceImplTest` (5); `dao/TablaAuditoriaH2` (ayuda que recrea `auditoria` con `JSON`) | Consultas del historial, dashboard y auditoría, búsqueda de zonas, intercambio de orden de niveles. No sustituyen a los casos contra Supabase (sección 5.5 a 5.9). |
+| Coberturas temporales (RF-07) | `service/impl/AsignacionTemporalServiceImplTest` (24, Mockito), `controller/AsignacionTemporalControllerTest` (11, MockMvc), `dao/AsignacionTemporalDaoTest` (8, H2); además casos nuevos en `IncidenciaServiceImplTest`, `DespliegueServiceImplTest`, `AuthServiceImplTest`, `AuthControllerTest` y `MapeoEntidadesTest` | Reglas de creación (fechas, 31 días, motivo, zona, rol y estado), solapamientos (también el que detecta la BD), cancelación de vigentes y programadas, vencida o ya cancelada → 400, vigencia antes, durante y después con `hasta` exclusivo, zona inactiva sin efecto, zona efectiva en el registro de incidencias y en `/api/auth/yo`, cobertura en el listado del despliegue, 401/403/404, sin métodos de borrado. |
 | Gestión del caso (RF-10) | `service/impl/GestionCasoServiceImplTest` (43, Mockito), `controller/GestionCasoControllerTest` (15, MockMvc), `dao/GestionEstadisticasDaoTest` (8, H2), `dao/IncidenciaEstadoDaoTest` (6, H2), `model/EstadoAtencionTest` (7) | Las 16 combinaciones de estados contra el CHECK `chk_inc_estado_transicion`, comentario y resultado, concurrencia (estado anterior desactualizado), auditoría sin comentario, detalle por rol, filtro `estado`, indicadores de `/api/dashboard/gestion` con fechas conocidas. |
 
 Comandos (desde `backend/`; en Windows `.\mvnw.cmd` con `JAVA_HOME` en el JDK 21):
@@ -573,8 +581,8 @@ Comandos (desde `backend/`; en Windows `.\mvnw.cmd` con `JAVA_HOME` en el JDK 21
 
 | Herramienta | Dónde | Cómo |
 |---|---|---|
-| Postman (Runner) | `postman/collections/SGI-SEGANDINA` (69 peticiones con script de código de estado) | Backend en perfil `local`, environment local completo (sección 2.2), "Run collection" empezando por "Login". |
-| Newman | `pruebas/scripts/newman.mjs` (convierte la colección v3 a v2.1 en memoria) | `cd pruebas && npm run newman`: Login, las 34 consultas GET y los dos cambios de estado que el backend siempre rechaza con 400 (CP-136 y CP-137, no escriben) como Administrador (`E2E_ADMIN_DNI`, `E2E_ADMIN_PASSWORD`, `BASE_URL`); con `E2E_VIGILANTE_DNI` y `E2E_VIGILANTE_PASSWORD`, además "Login Vigilante", "Registrar Incidencia Otra Zona" (CP-104, rechazada con 400), "Usuarios Reasignar Zona Vigilante" (CP-124, rechazada con 403) , "Mis Incidencias Vigilante" (CP-126) y "Cambiar Estado Vigilante" (CP-139, rechazada con 403); con `E2E_SUPERVISOR_DNI` y `E2E_SUPERVISOR_PASSWORD`, "Login Supervisor", las tres peticiones de CP-123 (rechazadas con 400 y 403) y "Mis Incidencias Supervisor" (CP-127, rechazada con 403). Ninguna escribe. Corre con `periodo` = ULTIMOS_30_DIAS, `desde`/`hasta` = del 1 del mes a hoy, `accionAuditoria` = LOGIN_FALLIDO y `qAuditoria` = 9999. `npm run newman:reasignacion` agrega CP-121 y CP-125 (mueve al Vigilante de prueba a otra zona, compara las incidencias por zona y lo devuelve). `npm run newman:completo` agrega todas las escrituras (entre ellas "Cambiar Estado Incidencia" y "Corregir Incidencia En Gestion", CP-146 y CP-144, que dejan la incidencia de prueba en EN_ATENCION para siempre) (solo base de prueba; necesita `PRUEBAS_CONTRASENA_TEMPORAL`). "Usuarios Mi Contrasena" no se ejecuta. Reporte: `pruebas/reportes/newman/newman.html`. |
+| Postman (Runner) | `postman/collections/SGI-SEGANDINA` (82 peticiones con script de código de estado) | Backend en perfil `local`, environment local completo (sección 2.2), "Run collection" empezando por "Login". |
+| Newman | `pruebas/scripts/newman.mjs` (convierte la colección v3 a v2.1 en memoria) | `cd pruebas && npm run newman`: Login, las 34 consultas GET y los dos cambios de estado que el backend siempre rechaza con 400 (CP-136 y CP-137, no escriben) como Administrador (`E2E_ADMIN_DNI`, `E2E_ADMIN_PASSWORD`, `BASE_URL`); con `E2E_VIGILANTE_DNI` y `E2E_VIGILANTE_PASSWORD`, además "Login Vigilante", "Registrar Incidencia Otra Zona" (CP-104, rechazada con 400), "Usuarios Reasignar Zona Vigilante" (CP-124, rechazada con 403) , "Mis Incidencias Vigilante" (CP-126) y "Cambiar Estado Vigilante" (CP-139, rechazada con 403); con `E2E_SUPERVISOR_DNI` y `E2E_SUPERVISOR_PASSWORD`, "Login Supervisor", las tres peticiones de CP-123 (rechazadas con 400 y 403) y "Mis Incidencias Supervisor" (CP-127, rechazada con 403). Ninguna escribe. Corre con `periodo` = ULTIMOS_30_DIAS, `desde`/`hasta` = del 1 del mes a hoy, `accionAuditoria` = LOGIN_FALLIDO y `qAuditoria` = 9999. `npm run newman:reasignacion` agrega CP-121 y CP-125 (mueve al Vigilante de prueba a otra zona, compara las incidencias por zona y lo devuelve). Con la sesión del Vigilante, la lectura incluye además el listado de coberturas, el 403 del Vigilante al crear una (CP-148) y el 400 por inicio en el pasado (CP-149); `npm run newman:temporal` agrega CP-148 a CP-153 (crea una cobertura de 30 minutos del Vigilante de prueba, comprueba el cruce, `/yo`, el registro en su zona asignada, el despliegue y la auditoría, y la cancela). `npm run newman:completo` agrega todas las escrituras (entre ellas "Cambiar Estado Incidencia" y "Corregir Incidencia En Gestion", CP-146 y CP-144, que dejan la incidencia de prueba en EN_ATENCION para siempre) (solo base de prueba; necesita `PRUEBAS_CONTRASENA_TEMPORAL`). "Usuarios Mi Contrasena" no se ejecuta. Reporte: `pruebas/reportes/newman/newman.html`. |
 | SQL Editor de Supabase | Proyecto de Supabase | Consultas de verificación de cada caso (`auditoria`, `incidencia`, `v_despliegue_por_zona`) y CP-59 a CP-61. |
 
 ### 6.3 Frontend
@@ -582,7 +590,7 @@ Comandos (desde `backend/`; en Windows `.\mvnw.cmd` con `JAVA_HOME` en el JDK 21
 | Tipo | Herramienta | Comando |
 |---|---|---|
 | Análisis estático y compilación | ESLint y build de Next.js | `cd frontend && npm run lint && npm run build` |
-| Extremo a extremo y validaciones | Playwright (`frontend/e2e`: `login`, `acceso-roles`, `validaciones`, `incidencia`, `paneles`, `navegacion`, `dashboard-filtros`, `despliegue`, `mis-incidencias` y `roles-permisos`; 58 pruebas más 3 de preparación de sesiones) | `cd frontend && npx playwright test`, con `E2E_ADMIN_DNI`, `E2E_ADMIN_PASSWORD`, `E2E_SUPERVISOR_DNI`, `E2E_SUPERVISOR_PASSWORD`, `E2E_VIGILANTE_DNI` y `E2E_VIGILANTE_PASSWORD`. Capturas en `docs/evidencias/pruebas/capturas/`. |
+| Extremo a extremo y validaciones | Playwright (`frontend/e2e`: `login`, `acceso-roles`, `validaciones`, `incidencia`, `paneles`, `navegacion`, `dashboard-filtros`, `despliegue`, `cobertura`, `mis-incidencias` y `roles-permisos`; 60 pruebas más 3 de preparación de sesiones) | `cd frontend && npx playwright test`, con `E2E_ADMIN_DNI`, `E2E_ADMIN_PASSWORD`, `E2E_SUPERVISOR_DNI`, `E2E_SUPERVISOR_PASSWORD`, `E2E_VIGILANTE_DNI` y `E2E_VIGILANTE_PASSWORD`. Capturas en `docs/evidencias/pruebas/capturas/`. |
 
 ### 6.4 Ejecución completa y evidencias
 
@@ -591,7 +599,18 @@ Playwright y `pruebas/scripts/reporte.mjs`, que genera `docs/evidencias/pruebas/
 `docs/evidencias/pruebas/reporte_pruebas.pdf`. Si el backend o el frontend no responden, lo avisa y omite esos pasos.
 Requisitos, variables y datos que escribe cada paso: `docs/evidencias/pruebas/README.md`.
 
-Última corrida (29/11/2026, `pruebas\ejecutar-todo.cmd` contra Supabase): backend 273 de 273 tests, Newman 39 de 39
+Última corrida (29/11/2026 15:40, `pruebas\ejecutar-todo.cmd` en modo solo lectura): Newman 50 de 50 y Playwright 61 de
+63. CP-161 y CP-162 aprobados. Fallaron CP-105 (DEF-02, corregido) y CP-38 (DEF-03, respuesta lenta puntual, no
+reproducible); verificados después: 24 de 24 en las pruebas de DEF-02 repetidas 3 veces y CP-38 3 de 3. Sigue
+faltando `--temporal` (CP-150 a CP-153 contra Supabase).
+
+Corrida anterior (29/11/2026 15:22, tras ejecutar las migraciones v1.3 y v1.4 en Supabase, en modo solo lectura):
+Newman 50 de 50 peticiones (incluye las de RF-10 y las de lectura de las coberturas) y Playwright 62 de 63
+(60 pruebas más 3 de preparación de sesiones). Falló CP-161 por un error de la prueba, que pulsaba el botón desactivado
+del diálogo; corregida, CP-161, CP-162, CP-120 y CP-122 pasaron en una nueva ejecución. Falta `--temporal` (CP-148 a
+CP-153 contra Supabase).
+
+Corrida anterior (29/11/2026, `pruebas\ejecutar-todo.cmd` contra Supabase): backend 273 de 273 tests, Newman 39 de 39
 peticiones y Playwright 59 de 61 (58 pruebas más 3 de preparación de sesiones). CP-133 y CP-134 aprobados; CP-89 y
 CP-105 fallaron por una inestabilidad de las pruebas (DEF-02).
 
@@ -607,16 +626,15 @@ corregida") y sus registros `REGISTRAR_INCIDENCIA` y `EDITAR_INCIDENCIA`.
 | Requerimiento | Casos |
 |---|---|
 | RF-01 | CP-01, CP-02 a CP-15, CP-70 a CP-73, CP-75 a CP-77, CP-84, CP-85, CP-92, CP-102, CP-103, CP-107 a CP-109, CP-133, CP-134 |
-| RF-02 | CP-01, CP-16 a CP-25, CP-70 a CP-77, CP-90 a CP-95, CP-102, CP-103, CP-121, CP-123, CP-133 |
-| RF-03 | CP-01, CP-26 a CP-33, CP-77 a CP-79, CP-84 a CP-86, CP-89, CP-99, CP-104 a CP-106, CP-128 a CP-132, CP-144, CP-150, CP-155 |
+| RF-02 | CP-01, CP-16 a CP-25, CP-70 a CP-77, CP-90 a CP-95, CP-102, CP-103, CP-121, CP-123, CP-133, CP-148 |
+| RF-03 | CP-01, CP-26 a CP-33, CP-77 a CP-79, CP-84 a CP-86, CP-89, CP-99, CP-104 a CP-106, CP-128 a CP-132, CP-144, CP-150, CP-155, CP-162 |
 | RF-04 | CP-01, CP-34 a CP-38, CP-87, CP-113, CP-119, CP-125 a CP-128 |
-| RF-05 | CP-01, CP-39 a CP-45, CP-87, CP-110 a CP-116, CP-118, CP-119 |
+| RF-05 | CP-01, CP-39 a CP-45, CP-87, CP-110 a CP-116, CP-118, CP-119, CP-152 |
 | RF-06 | CP-01, CP-46 a CP-51 |
-| RF-07 | CP-01, CP-45, CP-52, CP-53, CP-95, CP-98, CP-117, CP-120 a CP-125 |
-| RF-08 | CP-01, CP-54 a CP-61, CP-63, CP-87, CP-88 (y la verificación de auditoría de CP-02 a CP-05, CP-11, CP-12, CP-16, CP-20 a CP-22, CP-26, CP-49, CP-64, CP-66, CP-68, CP-121, CP-122, CP-129, CP-132) |
+| RF-07 | CP-01, CP-45, CP-52, CP-53, CP-95, CP-98, CP-117, CP-120 a CP-125, CP-148 a CP-153, CP-161, CP-162 |
+| RF-08 | CP-01, CP-54 a CP-61, CP-63, CP-87, CP-88 (y la verificación de auditoría de CP-02 a CP-05, CP-11, CP-12, CP-16, CP-20 a CP-22, CP-26, CP-49, CP-64, CP-66, CP-68, CP-121, CP-122, CP-129, CP-132, CP-153) |
 | RF-09 | CP-01, CP-64 a CP-69, CP-77, CP-96 a CP-101, CP-103 |
 | RF-10 | CP-135 a CP-147 |
-| Asignación temporal (diseñado) | CP-148 a CP-153 |
 | Producción (humo) | CP-154 a CP-160 |
 | RNF-01 | CP-07 a CP-12, CP-59 a CP-62, CP-80, CP-81, CP-140, CP-158, CP-159 |
 | RNF-02 | CP-160 (la medición del 99 % en el tiempo queda fuera de alcance, sección 1.3) |
@@ -632,7 +650,8 @@ caso fallido.
 | ID | Caso | Severidad | Descripción | Pasos para reproducir | Resultado esperado | Resultado obtenido | Evidencia | Estado | Corrección |
 |---|---|---|---|---|---|---|---|---|---|
 | DEF-01 | CP-90, CP-96, CP-99 | Media | En los modales "Agregar personal", "Nueva zona" y "Nuevo tipo de evento" el primer campo recibe el foco al abrirse. Al pulsar el botón de crear con el formulario vacío, ese campo pierde el foco, muestra su aviso y el botón queda desactivado antes de que llegue el clic: el formulario no se valida completo. | 1. Como Administrador abrir `/personal` → "+ Agregar personal" (o `/catalogos` → "+ Nueva zona", o `/catalogos/tipos-evento` → "+ Nuevo tipo"). 2. Sin escribir nada, pulsar "Crear usuario" ("Crear zona", "Crear tipo"). | Se muestran los avisos de todos los campos obligatorios, el foco va al primero con error y no sale ninguna petición. | Solo aparece "Este campo es obligatorio" en el primer campo; el botón queda desactivado y el clic no se procesa (Playwright: `locator.click: Timeout 5000ms exceeded`, botón `disabled`). No sale ninguna petición. | Fallo: capturas del 13/11/2026 (ya reemplazadas). Verificación: `CP-90_vigilante_sin_zona.png`, `CP-96_validaciones_zona.png`, `CP-99_validaciones_tipo_evento.png` | Cerrado (verificado con Playwright el 14/11/2026: CP-90, CP-96 y CP-99 aprobados) | Causa: en desarrollo, React (modo estricto) ejecuta dos veces el efecto de `Modal`; la limpieza del primero devolvía el foco al botón que abrió el modal, el primer campo perdía el foco, mostraba su aviso y el botón de envío quedaba desactivado antes del clic. `Modal` (`frontend/src/components/Modal.tsx`) guarda el elemento que lo abrió una sola vez y solo le devuelve el foco cuando el panel ya no está en el DOM (cierre real). Se mantiene además el ajuste de `Boton`: un botón `type="submit"` no toma el foco con el mouse (`onMouseDown` con `preventDefault`), así el campo enfocado no pierde el foco entre `mousedown` y `click`. |
-| DEF-02 | CP-89, CP-105 | Baja | Las pruebas de Playwright que simulan `GET /api/auth/yo` con la respuesta real (`route.fetch`) fallan a veces con "route.fetch: Test ended": el frontend vuelve a pedir el usuario justo cuando la prueba termina y la simulación queda esperando al backend. Las comprobaciones de la prueba pasan; falla el cierre. | 1. Con el backend recién arrancado o lento, `npx playwright test e2e/incidencia.spec.ts`. | Las pruebas pasan siempre. | 29/11/2026: CP-89 (1 de 2) y CP-105 (2 de 3) con "route.fetch: Test ended". El mismo patrón está en `despliegue.spec.ts` (CP-125) y `mis-incidencias.spec.ts` (CP-128). | `CP-89_fallo.png`, `CP-105_fallo.png` | Abierto | Propuesta: en las simulaciones de `/api/auth/yo`, ignorar el error de `route.fetch` cuando la prueba ya terminó, o llamar a `page.unrouteAll({ behavior: "ignoreErrors" })` al final de cada prueba. No afecta al sistema, solo a las pruebas. |
+| DEF-02 | CP-89, CP-105 | Baja | Las pruebas de Playwright que simulan `GET /api/auth/yo` con la respuesta real (`route.fetch`) fallan a veces con "route.fetch: Test ended": el frontend vuelve a pedir el usuario justo cuando la prueba termina y la simulación queda esperando al backend. Las comprobaciones de la prueba pasan; falla el cierre. | 1. Con el backend recién arrancado o lento, `npx playwright test e2e/incidencia.spec.ts`. | Las pruebas pasan siempre. | 29/11/2026: CP-89 (1 de 2) y CP-105 (2 de 3) con "route.fetch: Test ended"; en la corrida de las 15:40, otra vez CP-105 (1 de 3). El mismo patrón está en `despliegue.spec.ts` (CP-125), `mis-incidencias.spec.ts` (CP-128) y `cobertura.spec.ts` (CP-162). | `CP-89_fallo.png`, `CP-105_fallo.png` | Cerrado (verificado con Playwright el 29/11/2026: CP-89, CP-105, CP-125, CP-128 y CP-162 repetidos 3 veces, 24 de 24 aprobados) | Corrección: `capturarAlFallar()` (`frontend/e2e/ayudas.ts`), que todos los archivos de pruebas llaman, termina cada prueba con `page.unrouteAll({ behavior: "ignoreErrors" })`: suelta las simulaciones y descarta el error del `route.fetch` que quedó en curso. No afecta al sistema, solo a las pruebas. |
+| DEF-03 | CP-38 | Baja | En la corrida del 29/11/2026 (15:40) el historial se quedó en "Cargando…" más de 10 s y la prueba agotó la espera de `esperarPantalla`. | 1. `npx playwright test e2e/paneles.spec.ts -g "CP-38"`. | La tabla carga en pocos segundos. | No se reprodujo: repetida 3 veces el mismo día, aprobada en unos 3 s cada vez; en la corrida de las 15:22 también pasó. Fue una respuesta lenta puntual de la base o la red. | `CP-38_fallo.png` | Cerrado (no reproducible) | Si vuelve a ocurrir, medir el tiempo de `GET /api/incidencias?periodo=ULTIMOS_30_DIAS` contra Supabase (RNF-04 pide menos de 3 s) antes de cambiar la prueba. |
 
 Severidad: **Crítica** (pérdida o exposición de datos, el sistema no se puede usar), **Alta** (un RF no se cumple y no
 hay alternativa), **Media** (el RF se cumple con una alternativa o un error de presentación relevante), **Baja**
@@ -668,7 +687,7 @@ hay alternativa), **Media** (el RF se cumple con una alternativa o un error de p
 | 17 nov | Corrección por el autor (RF-03), con `--correccion` contra Supabase. | CP-129 a CP-132 | Hecho |
 | 23 nov | **Aprobación del plan de pruebas integrales.** | — | Hito |
 | 29 nov | Roles y permisos; corrida completa; plan de pruebas 1.1 con los casos diseñados. **Cierre de la Fase 8.** | CP-133, CP-134 | Hecho |
-| 30 nov – 4 dic | Gestión del caso (RF-10): construir y ejecutar sus casos; corregir DEF-02; ejecutar los casos manuales pendientes. | CP-135 a CP-147 | En curso: backend ejecutado el 29/11 (JUnit); faltan la migración en Supabase, Newman y las pantallas (CP-145, CP-147) |
+| 30 nov – 4 dic | Gestión del caso (RF-10): construir y ejecutar sus casos; corregir DEF-02 (hecho el 29/11); ejecutar los casos manuales pendientes. | CP-135 a CP-147 | En curso: backend ejecutado el 29/11 (JUnit), migración v1.3 en Supabase y Newman de lectura el 29/11; faltan las escrituras (`--completo`) y las pantallas (CP-145, CP-147) |
 | 5 – 7 dic | Despliegue (Fase 9): Vercel, Render o Railway y Supabase; CORS y variables de entorno de producción. | — | Pendiente |
 | 8 dic | Pruebas de humo en producción y cierre. **Puesta en producción: 8 dic** (límite máximo del Charter: 15 dic). | CP-154 a CP-160 | Pendiente |
-| Después de la puesta en producción | Asignación temporal de vigilantes. | CP-148 a CP-153 | Pendiente, sin fecha |
+| 29 nov | Asignación temporal de vigilantes (coberturas): construir y probar en el backend y el frontend. | CP-148 a CP-153, CP-161, CP-162 | En curso: JUnit, migración v1.4, Newman de lectura y Playwright (CP-161, CP-162) el 29/11; falta Newman `--temporal` |

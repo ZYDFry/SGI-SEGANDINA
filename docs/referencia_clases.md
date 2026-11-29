@@ -1732,3 +1732,72 @@ la base (usa el modelo 1.3).
   Estado Destino Invalido", "Cambiar Estado Sin Comentario", "Cambiar Estado Vigilante" (con `E2E_VIGILANTE_*`) y
   "Dashboard Gestion", que no escriben. "Cambiar Estado Incidencia" y "Corregir Incidencia En Gestion" solo corren con
   `--completo`, porque el historial de estados no se puede deshacer.
+
+## RF-02, RF-03 y RF-07 — asignación temporal de vigilantes (coberturas, versión 1.4 de la base)
+
+El Administrador y el Supervisor asignan a un Vigilante activo una cobertura temporal en otra zona con vigencia
+`[desde, hasta)` y motivo, la cancelan antes de tiempo o la listan. Mientras está vigente, la zona efectiva del
+Vigilante es la cubierta: el registro de incidencias, `GET /api/auth/yo` y el despliegue la usan; al pasar `hasta`
+vuelve sola a su zona asignada, sin procesos programados. Su `id_zona` y sus incidencias pasadas no cambian.
+
+### Base de datos (`docs/`)
+
+| Archivo | Qué hace |
+|---|---|
+| `migraciones/v1.4_asignacion_temporal.sql` (nuevo) | Parte 1: respaldo en el esquema `respaldo` (auditoría, resultado y definición de `v_despliegue_por_zona`). Parte 2 (en `BEGIN`/`COMMIT`): extensión `btree_gist`, tabla `asignacion_temporal` con `hasta > desde`, máximo 31 días, motivo de al menos 10 caracteres, cancelación completa y `EXCLUDE` sin solapamientos del mismo vigilante (las canceladas no cuentan); índices; trigger `fn_asignacion_temporal_proteger` (sin DELETE ni TRUNCATE; se cancela una vez y solo cambian las columnas de cancelación); `v_despliegue_por_zona` por zona efectiva con la columna nueva `vigilantes_en_cobertura`; RLS y permisos por columna para `app_sgi`. Parte 3: verificación. |
+| `modelo_datos.sql` (versión 1.4) | Lo mismo para una base nueva. |
+
+### Backend (`backend/src/main/java/com/segandina/sgi/`)
+
+| Clase | Responsabilidad | Métodos públicos principales |
+|---|---|---|
+| `model/AsignacionTemporal` (nuevo) | Entidad de `asignacion_temporal`. Los datos de la cobertura son `updatable = false` y los de la cancelación `insertable = false`, igual que los permisos de `app_sgi`. | Constructor `(usuario, zona, desde, hasta, motivo, usuarioRegistro)`; `estaVigente(ahora)` → no cancelada y `desde <= ahora < hasta`; `estaProgramada(ahora)` → no cancelada y `desde > ahora`; `cancelar(autor, ahora)` guarda quién y cuándo. |
+| `dao/AsignacionTemporalDao` (nuevo) | DAO sin borrado (extiende `Repository`). "Vigente" = no cancelada, en vigencia y con la zona cubierta activa. | `save`; `findParaCancelar(id)` con `@Lock(PESSIMISTIC_WRITE)`; `findVigentes(idUsuario, ahora)` y `findVigentesDe(ids, ahora)` con la zona cargada; `existsSolapada(idUsuario, desde, hasta)` → `true` si se cruza con una no cancelada; `findVigentesYProgramadas(ahora)`, `…DeZona(idZona, ahora)` y `…DeUsuario(idUsuario, ahora)` ordenadas por inicio, con vigilante, zona asignada, zona cubierta y autor cargados. |
+| `dto/request/AsignacionTemporalRequest` (nuevo) | Cuerpo de `POST /api/asignaciones-temporales`. | Record `{idUsuario, idZona, desde, hasta, motivo}`: `@NotNull` en los cuatro primeros, `@NotBlank` y `@Size(max = 300)` en el motivo. |
+| `dto/response/AsignacionTemporalResponse` (nuevo) | Cobertura sin DNI. | `desde(asignacion, ahora)` → `{idAsignacion, idUsuario, nombreVigilante, idZonaBase, nombreZonaBase, idZona, nombreZona, desde, hasta, motivo, estado, registradoPor, fechaRegistro, fechaCancelacion}`; enum `Estado` PROGRAMADA, VIGENTE, VENCIDA o CANCELADA. |
+| `dto/response/CoberturaResponse` (nuevo) | Cobertura vigente para mostrar. | `desde(asignacion)` → `{idAsignacion, idZona, nombreZona, hasta}`. |
+| `service/AsignacionTemporalService` + `impl/AsignacionTemporalServiceImpl` (nuevos) | Reglas de las coberturas y zona efectiva. Constantes `DURACION_MAXIMA` (31 días), `TOLERANCIA_RELOJ` (2 min), `MIN_MOTIVO` (10) y los mensajes. | `crear(request, idActor)` → valida rol, estado, zona, fechas, motivo y cruce, guarda y audita `ASIGNAR_TEMPORAL` (un cruce que detecta la BD también responde 400); `cancelar(id, idActor)` → solo vigente o programada, audita `CANCELAR_ASIGNACION_TEMPORAL`; `listar(idZona, idUsuario)` → vigentes y programadas; `zonaEfectiva(vigilante)` → record `ZonaEfectiva(zona, cobertura)` con `enCobertura()`; `coberturaVigente(idUsuario)` → `Optional<CoberturaResponse>`; `coberturasVigentes(ids)` → mapa por usuario en una sola consulta. |
+| `controller/AsignacionTemporalController` (nuevo) | `/api/asignaciones-temporales`. | `GET ?idZona=&idUsuario=` (200), `POST` (201, `@Valid`), `PATCH /{id}/cancelacion` (200). Sin `DELETE`. El actor sale de `jwt.getSubject()`. |
+| `model/AccionAuditoria` (modificado) | Acciones auditadas. | `ASIGNAR_TEMPORAL` ("Asignar cobertura temporal") y `CANCELAR_ASIGNACION_TEMPORAL` ("Cancelar cobertura temporal"). |
+| `config/SecurityConfig` (modificado) | Reglas por rol. | `/api/asignaciones-temporales/**` → Administrador y Supervisor. |
+| `service/IncidenciaService` + `impl/IncidenciaServiceImpl` (modificados) | Registro de incidencias. | `registrar` valida la zona efectiva del Vigilante con `AsignacionTemporalService.zonaEfectiva`; nueva constante `SOLO_ZONA_CUBIERTA`. `corregir` sigue usando la zona de la incidencia. |
+| `service/impl/AuthServiceImpl`, `dto/response/UsuarioResumenResponse` (modificados) | Login y `GET /api/auth/yo`. | `UsuarioResumenResponse.desde(usuario, cobertura)`; el resumen trae `cobertura` (o `null`). |
+| `service/impl/DespliegueServiceImpl`, `dto/response/VigilanteZonaResponse` (modificados) | Vigilantes de la pantalla de zona. | `listarVigilantes` agrega la `cobertura` vigente de cada uno con `coberturasVigentes`; `VigilanteZonaResponse.desde(usuario, cobertura)`. |
+| `model/DespliegueZona`, `dto/response/DespliegueZonaResponse`, `dto/response/CargaZonaResponse`, `service/impl/DashboardServiceImpl` (modificados) | Despliegue y carga por zona. | Nuevo `vigilantesEnCobertura`; `vigilantesActivos` cuenta la zona efectiva (lo calcula la vista). `CargaZonaResponse.de(…, vigilantesActivos, vigilantesEnCobertura)`. |
+
+### Frontend (`frontend/src/`)
+
+| Archivo | Qué hace |
+|---|---|
+| `lib/tipos.ts`, `lib/servicios.ts` | Tipos `Cobertura`, `AsignacionTemporal`, `AsignacionTemporalRequest`; `listarCoberturas`, `crearCobertura`, `cancelarCobertura`. |
+| `lib/validaciones.ts` | `validarCobertura` con los límites del backend (`COBERTURA_MAX_DIAS`, `MOTIVO_MIN`, `MOTIVO_MAX`) y sus mismos mensajes. |
+| `lib/fechas.ts` | `aValorLocal` y `aIsoConOffset` (antes privadas del formulario de incidencias), para los `datetime-local`. |
+| `app/(privado)/despliegue/[idZona]/AsignarCobertura.tsx` (nuevo) | Diálogo "Asignar cobertura temporal": vigilante activo de otra zona, desde, hasta y motivo, con avisos debajo de cada campo y los rechazos del backend ubicados en su campo. |
+| `app/(privado)/despliegue/[idZona]/PantallaZona.tsx` | Tarjetas "Por zona asignada" (con "Cubriendo … hasta …") y "En cobertura temporal" (con "Cancelar" y confirmación); KPI por zona efectiva. |
+| `app/(privado)/incidencias/nueva/FormularioIncidencia.tsx` | El Vigilante registra en su zona efectiva y ve "Cubres temporalmente: <zona> hasta <fecha>". |
+| `app/(privado)/dashboard/PanelDashboard.tsx` | La tabla de carga muestra "n en cobertura temporal". |
+
+### Flujo: el Supervisor asigna una cobertura de 2 días
+
+1. `POST /api/asignaciones-temporales` con `{"idUsuario":7,"idZona":2,"desde":"2026-11-30T07:00:00-05:00","hasta":"2026-12-02T07:00:00-05:00","motivo":"Reemplazo por descanso médico"}`.
+2. `SecurityConfig` aplica `/api/asignaciones-temporales/**` (Supervisor permitido); `@Valid` revisa el cuerpo.
+3. `AsignacionTemporalController.crear` toma el id de `jwt.getSubject()` y delega en `AsignacionTemporalServiceImpl.crear` (transaccional).
+4. `UsuarioDao.findById` del actor (activo) y del vigilante (Vigilante y activo); la zona 2 no es su zona asignada y `ZonaDao` la encuentra activa.
+5. `desde` no está en el pasado, `hasta > desde` y no pasa de 31 días; el motivo recortado tiene al menos 10 caracteres.
+6. `AsignacionTemporalDao.existsSolapada(7, desde, hasta)` → `false`; `save` → `INSERT INTO asignacion_temporal` (la BD pone `fecha_registro`; la restricción `exc_asig_temp_solapada` es la segunda capa).
+7. `AuditoriaService.registrar(ASIGNAR_TEMPORAL, {idAsignacion, idUsuario: 7, zonaBase, zonaCubierta, desde, hasta, motivo})` en la misma transacción.
+8. Responde 201 con `AsignacionTemporalResponse` (`estado` PROGRAMADA). El 30/11 a las 07:00 `findVigentes` empieza a devolverla: el Vigilante solo registra en la zona 2, `/api/auth/yo` trae la cobertura y `v_despliegue_por_zona` lo cuenta en la zona 2. El 2/12 a las 07:00 deja de devolverla y vuelve a su zona sin que nada se escriba.
+
+### Cómo probar
+
+- `cd backend && .\mvnw.cmd -q verify` (421 tests): `AsignacionTemporalServiceImplTest` (reglas, cruce, cancelación,
+  listado, zona efectiva, vigencia antes, durante y después), `AsignacionTemporalControllerTest` (201, 400, 401, 403,
+  404, sin `DELETE`), `AsignacionTemporalDaoTest` (H2: consultas de vigencia, canceladas y zona inactiva excluidas,
+  solapamiento con vigencia semiabierta, listados), y casos nuevos en `IncidenciaServiceImplTest`,
+  `DespliegueServiceImplTest`, `AuthServiceImplTest`, `AuthControllerTest`, `DashboardServiceImplTest` y
+  `MapeoEntidadesTest`.
+- Ejecutar `docs/migraciones/v1.4_asignacion_temporal.sql` en Supabase (Partes 1, 2 y 3). Luego
+  `cd pruebas && npm run newman:temporal` con `E2E_ADMIN_*` y `E2E_VIGILANTE_*`: crea una cobertura de 30 minutos del
+  Vigilante de prueba en otra zona, prueba el cruce, `/yo`, el registro en su zona asignada (400), el despliegue y la
+  auditoría, y la cancela.
+- `cd frontend && npx playwright test e2e/cobertura.spec.ts` (CP-161 y CP-162, con la API simulada; no escriben).

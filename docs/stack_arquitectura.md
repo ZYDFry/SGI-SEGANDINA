@@ -84,7 +84,18 @@ backend/src/main/java/com/segandina/sgi/
 - Indicadores de gestión: `GestionEstadisticasDao` (fragmento de `IncidenciaDao`) usa SQL nativo portable a H2 sobre
   `incidencia_estado` e `incidencia`; medianas, promedio y tasa se calculan en Java. El volumen de incidencias (KPI,
   gráficos, carga, reportes) nunca depende del estado salvo que se pida el filtro `estado`.
-- La vista `v_despliegue_por_zona` se consume con una proyección o consulta nativa (no es entidad editable).
+- La vista `v_despliegue_por_zona` se consume con una proyección o consulta nativa (no es entidad editable). Desde la
+  versión 1.4 cuenta a cada Vigilante activo en su zona efectiva y trae `vigilantes_en_cobertura`.
+- Coberturas temporales (versión 1.4, `asignacion_temporal`): la zona efectiva de un Vigilante es la de su cobertura
+  vigente (no cancelada, `desde <= ahora < hasta`, zona cubierta activa) o, si no tiene, `usuario.id_zona`. No hay
+  procesos programados: la vigencia se evalúa en cada consulta (`AsignacionTemporalDao` en Java con el `Clock` de
+  Lima, `now()` en la vista). Una fila no se borra: se cancela una vez. Tres capas, como en las tablas de solo
+  inserción: en Java el DAO extiende `Repository` (sin `delete`) y la entidad mapea los datos con `updatable = false`
+  y la cancelación con `insertable = false`; en la BD un trigger (`fn_asignacion_temporal_proteger`) impide DELETE,
+  TRUNCATE y cambiar algo que no sea la cancelación, y la restricción `EXCLUDE USING gist` (extensión `btree_gist`)
+  impide dos coberturas no canceladas del mismo vigilante que se crucen; por último `app_sgi` solo puede insertar los
+  datos y actualizar `fecha_cancelacion` e `id_usuario_cancelacion`. El servicio valida el cruce antes de guardar y
+  convierte el rechazo de la restricción (dos altas simultáneas) en 400.
 
 ## 3. Seguridad
 
@@ -155,6 +166,7 @@ Prefijo `/api`. Todo requiere JWT salvo el login.
 | `GET /incidencias?periodo&desde&hasta&idZona&idNivelGravedad&idTipoEvento&page&size` | Administrador, Supervisor | RF-04 |
 | `GET /dashboard/kpis` (con el periodo anterior), `/dashboard/incidencias-por-zona`, `/dashboard/incidencias-por-tipo`, `/dashboard/incidencias-por-tiempo?agrupacion` (todos con los filtros de RF-04, sin paginación) | Administrador, Supervisor | RF-05 |
 | `GET /dashboard/despliegue`, `/dashboard/carga-por-zona` (filtros de RF-04), `/dashboard/zonas/{idZona}`, `/dashboard/vigilantes?idZona&activo` | Administrador, Supervisor | RF-07 |
+| `GET /asignaciones-temporales?idZona&idUsuario`, `POST /asignaciones-temporales`, `PATCH /asignaciones-temporales/{id}/cancelacion` (coberturas temporales; sin `DELETE`) | Administrador, Supervisor | RF-02/07 |
 | `GET /reportes/excel?periodo&desde&hasta&idZona&idNivelGravedad&idTipoEvento` y `GET /reportes/pdf?...` (mismos filtros que RF-04, sin paginación; responden el archivo como adjunto) | Administrador, Supervisor | RF-06 |
 | `GET /auditoria?periodo&desde&hasta&accion&idUsuario&q&page&size` (rango común sobre `fecha_hora`, `size` de 1 a 100) | Administrador | RF-08 |
 | `GET /auditoria/acciones` (valor y etiqueta de cada acción, para el filtro) | Administrador | RF-08 |

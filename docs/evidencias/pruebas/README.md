@@ -29,6 +29,13 @@ Datos que escribe cada paso en la base:
   (`E2E_VIGILANTE_*`) a otra zona activa, comprueba que las incidencias por zona no cambian y lo devuelve a la suya. Quedan dos registros `REASIGNAR_ZONA` en la
   auditoría (A → B y B → A) y ningún otro cambio. Necesita que la zona del Vigilante esté activa; si la devolución
   falla, hay que reasignarlo a mano desde Personal o desde la pantalla de la zona.
+- Newman con `--temporal` (necesita la base 1.4, `E2E_ADMIN_*` y `E2E_VIGILANTE_*`): lo mismo que el modo por defecto
+  más CP-148 a CP-153 (coberturas temporales, RF-07). Crea **una cobertura vigente de 30 minutos** del Vigilante de
+  prueba en otra zona activa, comprueba el cruce (400), `GET /api/auth/yo` con la cobertura, el rechazo al registrar en
+  su zona asignada (400, no se guarda ninguna incidencia), el despliegue y el listado, y la **cancela**. Quedan esa
+  cobertura como cancelada (no se borra) y **dos registros de auditoría** (`ASIGNAR_TEMPORAL` y
+  `CANCELAR_ASIGNACION_TEMPORAL`); la zona asignada del Vigilante no cambia. Si la corrida se corta antes de cancelar,
+  la cobertura vence sola a los 30 minutos (o se cancela desde la pantalla de la zona).
 - Newman con `--correccion`: lo mismo que el modo por defecto más CP-26 y CP-129 a CP-131 (corrección de la incidencia
   por su autor, RF-03). Es el modo pensado para la base real, porque escribe lo mínimo: **una incidencia de prueba del
   Administrador** ("Prueba CP-129: descripción corregida", en la primera zona, tipo y nivel activos), que queda para
@@ -87,6 +94,7 @@ Todo en orden, desde la raíz del repositorio:
 pruebas\ejecutar-todo.cmd              rem solo lectura en la API
 pruebas\ejecutar-todo.cmd --reasignacion   rem solo lectura más CP-121 y CP-125 (mueve al Vigilante y lo devuelve)
 pruebas\ejecutar-todo.cmd --correccion     rem solo lectura más CP-129 a CP-131 (deja 1 incidencia de prueba)
+pruebas\ejecutar-todo.cmd --temporal       rem solo lectura más CP-148 a CP-153 (deja 1 cobertura cancelada)
 pruebas\ejecutar-todo.cmd --completo       rem también las escrituras de la colección (base de prueba)
 ```
 
@@ -99,7 +107,7 @@ Por partes:
 |---|---|
 | Backend con reportes | `cd backend && .\mvnw.cmd verify surefire-report:report-only` |
 | Peticiones que correrá Newman | `cd pruebas && npm run coleccion` |
-| Newman | `cd pruebas && npm run newman` (o `npm run newman:reasignacion`, `npm run newman:correccion`, `npm run newman:completo`) |
+| Newman | `cd pruebas && npm run newman` (o `npm run newman:reasignacion`, `npm run newman:correccion`, `npm run newman:temporal`, `npm run newman:completo`) |
 | Playwright | `cd frontend && npx playwright test` (una sola: `npx playwright test login.spec.ts`) |
 | Índice y PDF | `cd pruebas && npm run reporte` |
 
