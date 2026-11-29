@@ -1,11 +1,15 @@
 -- =====================================================
 -- SGI-SEGANDINA | Seguridad Andina S.A.C.
--- Script de creación de base de datos - Versión 1.3
+-- Script de creación de base de datos - Versión 1.4
 -- Motor: PostgreSQL (Supabase) - ejecutar en SQL Editor
--- 9 tablas: rol, zona, tipo_evento, nivel_gravedad, estado_atencion,
---           usuario, incidencia, incidencia_estado, auditoria
+-- 10 tablas: rol, zona, tipo_evento, nivel_gravedad, estado_atencion,
+--            usuario, incidencia, incidencia_estado, asignacion_temporal, auditoria
 -- Para pasar una base 1.2 existente a 1.3: docs/migraciones/v1.3_gestion_casos.sql
+-- Para pasar una base 1.3 existente a 1.4: docs/migraciones/v1.4_asignacion_temporal.sql
 -- =====================================================
+
+-- Extensión para la restricción EXCLUDE de asignacion_temporal ("=" sobre bigint); en Supabase va en "extensions"
+CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions;
 
 -- 1. ROL
 CREATE TABLE rol (
@@ -122,6 +126,39 @@ CREATE TABLE incidencia_estado (
         estado_anterior IS NULL OR char_length(btrim(coalesce(comentario, ''))) >= 10)
 );
 
+-- 6c. ASIGNACION_TEMPORAL (coberturas de vigilantes en otra zona, RF-02 y RF-07)
+-- Vigencia [desde, hasta): vence sola al pasar "hasta". Se cancela, nunca se borra (trigger).
+-- Zona efectiva de un Vigilante: la de su cobertura vigente (no cancelada y con zona activa); si no, usuario.id_zona.
+CREATE TABLE asignacion_temporal (
+    id_asignacion_temporal  BIGSERIAL    PRIMARY KEY,
+    id_usuario              BIGINT       NOT NULL,               -- Vigilante que cubre
+    id_zona                 INTEGER      NOT NULL,               -- zona cubierta
+    desde                   TIMESTAMPTZ  NOT NULL,
+    hasta                   TIMESTAMPTZ  NOT NULL,
+    motivo                  VARCHAR(300) NOT NULL,
+    id_usuario_registro     BIGINT       NOT NULL,               -- quién la creó
+    fecha_registro          TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    fecha_cancelacion       TIMESTAMPTZ,                         -- NULL mientras no se cancele
+    id_usuario_cancelacion  BIGINT,                              -- quién la canceló
+    CONSTRAINT fk_asig_temp_usuario FOREIGN KEY (id_usuario)
+        REFERENCES usuario (id_usuario) ON UPDATE RESTRICT ON DELETE RESTRICT,
+    CONSTRAINT fk_asig_temp_zona FOREIGN KEY (id_zona)
+        REFERENCES zona (id_zona) ON UPDATE RESTRICT ON DELETE RESTRICT,
+    CONSTRAINT fk_asig_temp_registro FOREIGN KEY (id_usuario_registro)
+        REFERENCES usuario (id_usuario) ON UPDATE RESTRICT ON DELETE RESTRICT,
+    CONSTRAINT fk_asig_temp_cancelacion FOREIGN KEY (id_usuario_cancelacion)
+        REFERENCES usuario (id_usuario) ON UPDATE RESTRICT ON DELETE RESTRICT,
+    CONSTRAINT chk_asig_temp_rango        CHECK (hasta > desde),
+    CONSTRAINT chk_asig_temp_duracion     CHECK (hasta - desde <= INTERVAL '31 days'),
+    CONSTRAINT chk_asig_temp_motivo       CHECK (char_length(btrim(motivo)) >= 10),
+    CONSTRAINT chk_asig_temp_cancelacion  CHECK ((fecha_cancelacion IS NULL) = (id_usuario_cancelacion IS NULL)),
+    -- Segunda capa contra solapamientos (la primera es el servicio Java)
+    CONSTRAINT exc_asig_temp_solapada EXCLUDE USING gist (
+        id_usuario WITH =,
+        tstzrange(desde, hasta, '[)') WITH &&
+    ) WHERE (fecha_cancelacion IS NULL)
+);
+
 -- 7. AUDITORIA
 CREATE TABLE auditoria (
     id_auditoria      BIGSERIAL PRIMARY KEY,
@@ -150,6 +187,8 @@ CREATE INDEX idx_inc_estado_incidencia    ON incidencia_estado (id_incidencia, f
 CREATE INDEX idx_inc_estado_nuevo_fecha   ON incidencia_estado (estado_nuevo, fecha_hora);
 CREATE INDEX idx_incidencia_estado_actual ON incidencia (estado_atencion, fecha_hora DESC);
 CREATE INDEX idx_incidencia_usuario_fecha ON incidencia (id_usuario, fecha_hora DESC);   -- "Mis incidencias"
+CREATE INDEX idx_asig_temp_zona    ON asignacion_temporal (id_zona, hasta) WHERE fecha_cancelacion IS NULL;
+CREATE INDEX idx_asig_temp_usuario ON asignacion_temporal (id_usuario, desde);
 
 -- =====================================================
 -- RNF-01: AUDITORÍA INMUTABLE (capa 1: triggers)
@@ -220,19 +259,61 @@ CREATE TRIGGER trg_incidencia_estado_inicial AFTER INSERT ON incidencia
 FOR EACH ROW EXECUTE FUNCTION fn_incidencia_estado_inicial();
 
 -- =====================================================
--- RF-07: VIGILANTES ACTIVOS POR ZONA (solo zonas activas)
+-- RF-07: COBERTURAS TEMPORALES (se cancelan una sola vez, nunca se borran)
+-- =====================================================
+CREATE OR REPLACE FUNCTION fn_asignacion_temporal_proteger()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+        RAISE EXCEPTION 'La tabla asignacion_temporal no admite %: una asignacion se cancela, no se borra', TG_OP;
+    END IF;
+    IF OLD.fecha_cancelacion IS NOT NULL THEN
+        RAISE EXCEPTION 'La asignacion temporal % ya fue cancelada', OLD.id_asignacion_temporal;
+    END IF;
+    IF (NEW.id_asignacion_temporal, NEW.id_usuario, NEW.id_zona, NEW.desde, NEW.hasta, NEW.motivo,
+        NEW.id_usuario_registro, NEW.fecha_registro)
+       IS DISTINCT FROM
+       (OLD.id_asignacion_temporal, OLD.id_usuario, OLD.id_zona, OLD.desde, OLD.hasta, OLD.motivo,
+        OLD.id_usuario_registro, OLD.fecha_registro) THEN
+        RAISE EXCEPTION 'En una asignacion temporal solo se registran los datos de la cancelacion';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_asig_temp_proteger BEFORE UPDATE OR DELETE ON asignacion_temporal
+FOR EACH ROW EXECUTE FUNCTION fn_asignacion_temporal_proteger();
+CREATE TRIGGER trg_asig_temp_no_truncar BEFORE TRUNCATE ON asignacion_temporal
+FOR EACH STATEMENT EXECUTE FUNCTION fn_asignacion_temporal_proteger();
+
+-- =====================================================
+-- RF-07: VIGILANTES ACTIVOS POR ZONA EFECTIVA (solo zonas activas)
+-- Cada vigilante activo cuenta en la zona de su cobertura vigente (con zona activa) o, si no tiene, en su zona
+-- base. El EXCLUDE garantiza a lo sumo una cobertura vigente por vigilante: el LEFT JOIN no duplica filas.
 -- security_invoker: la vista respeta el RLS de las tablas base
 -- =====================================================
 CREATE OR REPLACE VIEW v_despliegue_por_zona
 WITH (security_invoker = true) AS
+WITH vigilante_efectivo AS (
+    SELECT u.id_usuario,
+           COALESCE(c.id_zona, u.id_zona) AS id_zona,
+           (c.id_zona IS NOT NULL)        AS en_cobertura
+    FROM usuario u
+    LEFT JOIN asignacion_temporal c
+           ON c.id_usuario = u.id_usuario
+          AND c.fecha_cancelacion IS NULL
+          AND c.desde <= now()
+          AND c.hasta >  now()
+          AND EXISTS (SELECT 1 FROM zona zc WHERE zc.id_zona = c.id_zona AND zc.estado_activo = TRUE)
+    WHERE u.estado_activo = TRUE
+      AND u.id_rol = (SELECT id_rol FROM rol WHERE nombre_rol = 'Vigilante')
+)
 SELECT z.id_zona,
        z.nombre_zona,
-       COUNT(u.id_usuario) AS vigilantes_activos
+       COUNT(v.id_usuario)                            AS vigilantes_activos,
+       COUNT(v.id_usuario) FILTER (WHERE v.en_cobertura) AS vigilantes_en_cobertura
 FROM zona z
-LEFT JOIN usuario u
-       ON u.id_zona = z.id_zona
-      AND u.estado_activo = TRUE
-      AND u.id_rol = (SELECT id_rol FROM rol WHERE nombre_rol = 'Vigilante')
+LEFT JOIN vigilante_efectivo v ON v.id_zona = z.id_zona
 WHERE z.estado_activo = TRUE
 GROUP BY z.id_zona, z.nombre_zona;
 
@@ -320,6 +401,7 @@ ALTER TABLE incidencia     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE auditoria      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE estado_atencion   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE incidencia_estado ENABLE ROW LEVEL SECURITY;
+ALTER TABLE asignacion_temporal ENABLE ROW LEVEL SECURITY;
 
 -- =====================================================
 -- RNF-01 (capa 2): ROL DE APLICACIÓN CON PRIVILEGIOS MÍNIMOS
@@ -338,6 +420,10 @@ GRANT UPDATE (fecha_hora, descripcion, id_tipo_evento, id_nivel_gravedad, id_zon
 GRANT SELECT, INSERT ON auditoria TO app_sgi;      -- sin UPDATE ni DELETE
 GRANT SELECT ON estado_atencion TO app_sgi;
 GRANT SELECT, INSERT ON incidencia_estado TO app_sgi;   -- sin UPDATE ni DELETE
+-- asignacion_temporal: app_sgi crea coberturas y solo escribe la cancelación; sin DELETE
+GRANT SELECT ON asignacion_temporal TO app_sgi;
+GRANT INSERT (id_usuario, id_zona, desde, hasta, motivo, id_usuario_registro) ON asignacion_temporal TO app_sgi;
+GRANT UPDATE (fecha_cancelacion, id_usuario_cancelacion)                       ON asignacion_temporal TO app_sgi;
 GRANT SELECT ON v_despliegue_por_zona, v_incidencia_analitica, v_incidencia_estado_intervalo TO app_sgi;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO app_sgi;
 
@@ -353,7 +439,10 @@ CREATE POLICY p_app_ins_auditoria      ON auditoria      FOR INSERT TO app_sgi W
 CREATE POLICY p_app_sel_estado_atencion   ON estado_atencion   FOR SELECT TO app_sgi USING (true);
 CREATE POLICY p_app_sel_incidencia_estado ON incidencia_estado FOR SELECT TO app_sgi USING (true);
 CREATE POLICY p_app_ins_incidencia_estado ON incidencia_estado FOR INSERT TO app_sgi WITH CHECK (true);
+CREATE POLICY p_app_sel_asignacion_temporal ON asignacion_temporal FOR SELECT TO app_sgi USING (true);
+CREATE POLICY p_app_ins_asignacion_temporal ON asignacion_temporal FOR INSERT TO app_sgi WITH CHECK (true);
+CREATE POLICY p_app_upd_asignacion_temporal ON asignacion_temporal FOR UPDATE TO app_sgi USING (true) WITH CHECK (true);
 
--- La API pública de Supabase no debe ver las tablas ni las vistas de la gestión del caso
-REVOKE ALL ON estado_atencion, incidencia_estado, v_incidencia_analitica, v_incidencia_estado_intervalo
-    FROM anon, authenticated;
+-- La API pública de Supabase no debe ver las tablas ni las vistas de la gestión del caso ni las coberturas
+REVOKE ALL ON estado_atencion, incidencia_estado, asignacion_temporal, v_incidencia_analitica,
+    v_incidencia_estado_intervalo FROM anon, authenticated;
