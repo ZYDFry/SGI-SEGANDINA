@@ -1,0 +1,40 @@
+$kind: http-request
+description: "CP-148 (--temporal o --completo): el Administrador crea una cobertura vigente de 30 minutos del Vigilante de prueba en otra zona (idZonaDestino). Guarda idAsignacionTemporal; \"Asignacion Temporal Cancelar\" la cancela al final."
+url: "{{baseUrl}}/api/asignaciones-temporales"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "idUsuario": {{idVigilante}},
+      "idZona": {{idZonaDestino}},
+      "desde": "{{coberturaDesde}}",
+      "hasta": "{{coberturaHasta}}",
+      "motivo": "Prueba CP-148 de Newman: se cancela al final de la corrida"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Vigencia relativa a la hora actual (ISO 8601 en UTC; el backend compara instantes)
+      const ahora = Date.now();
+      pm.environment.set('coberturaDesde', new Date(ahora).toISOString());
+      pm.environment.set('coberturaHasta', new Date(ahora + 30 * 60 * 1000).toISOString());
+      pm.environment.set('coberturaAntes', new Date(ahora - 60 * 60 * 1000).toISOString());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 201', () => pm.response.to.have.status(201));
+      const data = pm.response.json();
+      pm.test('Cobertura vigente en la zona destino', () => {
+        pm.expect(data.estado).to.eql('VIGENTE');
+        pm.expect(String(data.idZona)).to.eql(pm.environment.get('idZonaDestino'));
+      });
+      pm.test('La zona asignada del Vigilante no cambia', () =>
+        pm.expect(String(data.idZonaBase)).to.eql(pm.environment.get('idZonaVigilante')));
+      pm.test('Sin DNI ni contraseña', () => {
+        pm.expect(data).to.not.have.property('dni');
+        pm.expect(data).to.not.have.property('contrasena');
+      });
+      if (data.idAsignacion) pm.environment.set('idAsignacionTemporal', String(data.idAsignacion));
+    language: text/javascript
+order: 14100

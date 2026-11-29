@@ -1,0 +1,21 @@
+$kind: http-request
+description: "CP-150 (--temporal o --completo): GET /api/auth/yo del Vigilante muestra la zona cubierta y hasta cuándo; su idZona (zona asignada) no cambia."
+url: "{{baseUrl}}/api/auth/yo"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: "{{tokenVigilante}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 200', () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      pm.test('Muestra la cobertura vigente', () => {
+        pm.expect(String(data.cobertura.idZona)).to.eql(pm.environment.get('idZonaDestino'));
+        pm.expect(data.cobertura.hasta).to.be.a('string');
+      });
+      pm.test('La zona asignada no cambia', () => pm.expect(String(data.idZona)).to.eql(pm.environment.get('idZonaVigilante')));
+    language: text/javascript
+order: 14130

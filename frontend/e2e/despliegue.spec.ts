@@ -53,6 +53,8 @@ async function simularApi(page: Page): Promise<Request[]> {
     r.fulfill({ json: { zonas: ZONAS, tiposEvento: [], nivelesGravedad: [] } }),
   );
   await page.route("**/api/catalogos/zonas", (r) => r.fulfill({ json: ZONAS }));
+  // Sin coberturas temporales en estas pruebas (se prueban en cobertura.spec.ts)
+  await page.route((url) => url.pathname === "/api/asignaciones-temporales", (r) => r.fulfill({ json: [] }));
   await page.route(
     (url) => url.pathname.startsWith("/api/dashboard/") || url.pathname === "/api/incidencias",
     (ruta) => {

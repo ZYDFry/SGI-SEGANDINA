@@ -21,13 +21,14 @@ set "COMPLETO="
 if /i "%~1"=="--completo" set "COMPLETO=--completo"
 if /i "%~1"=="--reasignacion" set "COMPLETO=--reasignacion"
 if /i "%~1"=="--correccion" set "COMPLETO=--correccion"
+if /i "%~1"=="--temporal" set "COMPLETO=--temporal"
 set "FALLOS=0"
 
 echo.
 echo === SGI-SEGANDINA: ejecucion de pruebas ===
 echo API:      %BASE_URL%
 echo Frontend: %FRONTEND_URL%
-if "%COMPLETO%"=="--completo" (echo Newman:   modo completo ^(escribe datos^)) else if "%COMPLETO%"=="--reasignacion" (echo Newman:   solo lectura + reasignacion CP-121) else if "%COMPLETO%"=="--correccion" (echo Newman:   solo lectura + correccion CP-129 a CP-131 ^(1 incidencia de prueba^)) else (echo Newman:   solo lectura)
+if "%COMPLETO%"=="--completo" (echo Newman:   modo completo ^(escribe datos^)) else if "%COMPLETO%"=="--reasignacion" (echo Newman:   solo lectura + reasignacion CP-121) else if "%COMPLETO%"=="--correccion" (echo Newman:   solo lectura + correccion CP-129 a CP-131 ^(1 incidencia de prueba^)) else if "%COMPLETO%"=="--temporal" (echo Newman:   solo lectura + cobertura temporal CP-148 a CP-153 ^(1 cobertura cancelada^)) else (echo Newman:   solo lectura)
 echo.
 
 rem ---------------------------------------------------------------- requisitos

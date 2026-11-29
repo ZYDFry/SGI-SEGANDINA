@@ -1,0 +1,21 @@
+$kind: http-request
+description: "CP-152 (--temporal o --completo): la cobertura creada aparece entre las de la zona cubierta y entre las del Vigilante."
+url: "{{baseUrl}}/api/asignaciones-temporales?idZona={{idZonaDestino}}"
+method: GET
+queryParams:
+  - key: idZona
+    value: "{{idZonaDestino}}"
+    disabled: false
+    description: ""
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 200', () => pm.response.to.have.status(200));
+      const id = Number(pm.environment.get('idAsignacionTemporal'));
+      const fila = pm.response.json().find((c) => c.idAsignacion === id);
+      pm.test('Está la cobertura creada, vigente', () => {
+        pm.expect(fila, 'cobertura en la zona').to.be.an('object');
+        pm.expect(fila.estado).to.eql('VIGENTE');
+      });
+    language: text/javascript
+order: 14120

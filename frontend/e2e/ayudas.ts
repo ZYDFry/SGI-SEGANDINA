@@ -121,17 +121,23 @@ export async function escribirSecreto(campo: Locator, valor: string) {
 
 /**
  * Registra un `afterEach` que, si la prueba falla, guarda `CP-xx_fallo.png` (el primer caso del título) como
- * evidencia del estado de la pantalla en el momento del fallo. Se llama una vez al inicio de cada archivo de pruebas.
+ * evidencia del estado de la pantalla en el momento del fallo, y después suelta las simulaciones de `page.route`.
+ * Se llama una vez al inicio de cada archivo de pruebas.
+ *
+ * Soltar las simulaciones corrige DEF-02: las que piden la respuesta real (`route.fetch`, p. ej. `GET /api/auth/yo`)
+ * podían quedar esperando al backend cuando la prueba ya había terminado y fallaban con "route.fetch: Test ended",
+ * aunque todas las comprobaciones hubieran pasado. Con `ignoreErrors` ese error se descarta.
  */
 export function capturarAlFallar() {
   test.afterEach(async ({ page }, testInfo) => {
-    if (testInfo.status === testInfo.expectedStatus || testInfo.status === "skipped") return;
     const caso = testInfo.title.match(/CP-\d+/)?.[0];
-    if (!caso) return;
-    try {
-      await capturar(page, testInfo, `${caso}_fallo`, { paginaCompleta: true });
-    } catch {
-      // La página ya no está disponible: el fallo queda solo en el reporte de Playwright.
+    if (caso && testInfo.status !== testInfo.expectedStatus && testInfo.status !== "skipped") {
+      try {
+        await capturar(page, testInfo, `${caso}_fallo`, { paginaCompleta: true });
+      } catch {
+        // La página ya no está disponible: el fallo queda solo en el reporte de Playwright.
+      }
     }
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 }

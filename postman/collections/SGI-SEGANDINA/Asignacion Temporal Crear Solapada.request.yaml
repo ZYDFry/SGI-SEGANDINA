@@ -1,0 +1,31 @@
+$kind: http-request
+description: "CP-149 (--temporal o --completo): otra cobertura del mismo Vigilante que se cruza con la recién creada; el backend responde 400 y no guarda nada."
+url: "{{baseUrl}}/api/asignaciones-temporales"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+      "idUsuario": {{idVigilante}},
+      "idZona": {{idZonaDestino}},
+      "desde": "{{coberturaDesde}}",
+      "hasta": "{{coberturaHasta}}",
+      "motivo": "Prueba CP-149: se cruza con la anterior"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Vigencia relativa a la hora actual (ISO 8601 en UTC; el backend compara instantes)
+      const ahora = Date.now();
+      pm.environment.set('coberturaDesde', new Date(ahora).toISOString());
+      pm.environment.set('coberturaHasta', new Date(ahora + 30 * 60 * 1000).toISOString());
+      pm.environment.set('coberturaAntes', new Date(ahora - 60 * 60 * 1000).toISOString());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 400', () => pm.response.to.have.status(400));
+      const data = pm.response.json();
+      pm.test('Rechaza el solapamiento', () =>
+        pm.expect(data.mensaje).to.eql('El Vigilante ya tiene una cobertura que se cruza con esas fechas'));
+    language: text/javascript
+order: 14110

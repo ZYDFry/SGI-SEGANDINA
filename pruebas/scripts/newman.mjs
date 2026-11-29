@@ -4,11 +4,14 @@
 //  - pruebas/reportes/newman/resumen.json  resumen saneado que usa reporte.mjs (sin credenciales ni tokens)
 //
 // El environment se arma en memoria desde variables de entorno; nunca se escribe en disco.
-// Uso: node scripts/newman.mjs [--completo | --reasignacion | --correccion]
+// Uso: node scripts/newman.mjs [--completo | --reasignacion | --correccion | --temporal]
 //  --reasignacion: lectura más CP-121 y CP-125 (mueve al Vigilante de prueba a otra zona, comprueba que las
 //                  incidencias por zona no cambian y lo devuelve); no toca otros datos.
 //  --correccion:   lectura más CP-129 a CP-131 (registra 1 incidencia de prueba del Administrador, la corrige y
 //                  prueba los rechazos de plazo y de autor); no toca usuarios, zonas, tipos ni niveles.
+//  --temporal:     lectura más CP-148 a CP-153 (crea una cobertura de 30 minutos del Vigilante de prueba en otra zona,
+//                  comprueba /yo, el registro y el despliegue y la cancela: deja 1 cobertura cancelada y 2 filas de
+//                  auditoría); no cambia la zona asignada del Vigilante ni registra incidencias.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
@@ -22,13 +25,16 @@ const DIR_SALIDA = join(DIR_PRUEBAS, "reportes", "newman");
 const completo = process.argv.includes("--completo");
 const reasignacion = !completo && process.argv.includes("--reasignacion");
 const correccion = !completo && !reasignacion && process.argv.includes("--correccion");
+const temporal = !completo && !reasignacion && !correccion && process.argv.includes("--temporal");
 const MODO = completo
   ? " (modo completo, escribe datos)"
   : reasignacion
     ? " (solo lectura + reasignación CP-121 y CP-125)"
     : correccion
       ? " (solo lectura + corrección CP-129 a CP-131: 1 incidencia de prueba)"
-      : " (solo lectura)";
+      : temporal
+        ? " (solo lectura + cobertura temporal CP-148 a CP-153: 1 cobertura cancelada)"
+        : " (solo lectura)";
 
 /** Peticiones cuyo cuerpo (de ida o de vuelta) puede llevar contraseñas o el token. */
 const CUERPOS_OCULTOS = ["Login", "Login Vigilante", "Login Supervisor", "Usuarios Crear", "Usuarios Restablecer Contrasena", "Usuarios Mi Contrasena"];
@@ -92,6 +98,12 @@ const valores = {
   idZonaVencida: "",
   idTipoVencida: "",
   idNivelVencida: "",
+  // Cobertura temporal (CP-148 a CP-153): fechas que pone el script previo de cada petición y la cobertura creada
+  idZonaDestino: "",
+  coberturaDesde: "",
+  coberturaHasta: "",
+  coberturaAntes: "",
+  idAsignacionTemporal: "0",
 };
 
 if (reasignacion && !conVigilante) {
@@ -99,16 +111,21 @@ if (reasignacion && !conVigilante) {
   process.exit(2);
 }
 
+if (temporal && !conVigilante) {
+  console.error("--temporal necesita E2E_VIGILANTE_DNI y E2E_VIGILANTE_PASSWORD (CP-148 crea y cancela una cobertura de ese Vigilante).");
+  process.exit(2);
+}
+
 if (completo) {
-  const temporal = process.env.PRUEBAS_CONTRASENA_TEMPORAL;
-  if (!temporal) {
+  const contrasenaTemporal = process.env.PRUEBAS_CONTRASENA_TEMPORAL;
+  if (!contrasenaTemporal) {
     console.error("--completo necesita PRUEBAS_CONTRASENA_TEMPORAL (contraseña temporal de 8 a 72 caracteres).");
     process.exit(2);
   }
   // DNI ficticio distinto en cada corrida para que "Usuarios Crear" no choque con el de la anterior.
   valores.dniNuevo = `7${String(Math.floor(Math.random() * 1e7)).padStart(7, "0")}`;
-  valores.contrasenaInicial = temporal;
-  valores.contrasenaNueva = temporal;
+  valores.contrasenaInicial = contrasenaTemporal;
+  valores.contrasenaNueva = contrasenaTemporal;
 }
 
 const { coleccion, incluidas } = cargarColeccion({
@@ -117,6 +134,7 @@ const { coleccion, incluidas } = cargarColeccion({
   supervisor: conSupervisor,
   reasignacion,
   correccion,
+  temporal,
 });
 if (correccion && !conVigilante) console.log("Sin E2E_VIGILANTE_*: se omite CP-131 (corregir la incidencia ajena).");
 if (!conVigilante) console.log("Sin E2E_VIGILANTE_DNI/E2E_VIGILANTE_PASSWORD: se omiten CP-104 y CP-124 (peticiones del Vigilante).");
@@ -158,7 +176,7 @@ const corrida = newman.run(
     const peticiones = resumirEjecuciones(summary.run.executions, reales);
 
     const aprobadas = peticiones.filter((p) => p.ok).length;
-    guardarResumen({ ejecutado: true, completo, reasignacion, correccion, fecha: new Date().toISOString(), baseUrl, total: peticiones.length, aprobadas, fallidas: peticiones.length - aprobadas, peticiones });
+    guardarResumen({ ejecutado: true, completo, reasignacion, correccion, temporal, fecha: new Date().toISOString(), baseUrl, total: peticiones.length, aprobadas, fallidas: peticiones.length - aprobadas, peticiones });
     console.log(`Newman: ${aprobadas} de ${peticiones.length} peticiones aprobadas. Reporte: ${join(DIR_SALIDA, "newman.html")}`);
     process.exit(aprobadas === peticiones.length ? 0 : 1);
   },

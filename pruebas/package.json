@@ -10,6 +10,7 @@
     "newman:completo": "node scripts/newman.mjs --completo",
     "newman:reasignacion": "node scripts/newman.mjs --reasignacion",
     "newman:correccion": "node scripts/newman.mjs --correccion",
+    "newman:temporal": "node scripts/newman.mjs --temporal",
     "reporte": "node scripts/reporte.mjs"
   },
   "devDependencies": {

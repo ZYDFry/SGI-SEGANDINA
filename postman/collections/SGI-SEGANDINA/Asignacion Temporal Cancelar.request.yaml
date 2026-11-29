@@ -1,0 +1,15 @@
+$kind: http-request
+description: "CP-153 (--temporal o --completo): el Administrador cancela la cobertura de prueba; queda registrada como cancelada (no se borra) y el Vigilante vuelve a su zona asignada."
+url: "{{baseUrl}}/api/asignaciones-temporales/{{idAsignacionTemporal}}/cancelacion"
+method: PATCH
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 200', () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      pm.test('Queda cancelada', () => {
+        pm.expect(data.estado).to.eql('CANCELADA');
+        pm.expect(data.fechaCancelacion).to.be.a('string');
+      });
+    language: text/javascript
+order: 14200

@@ -1,0 +1,11 @@
+$kind: http-request
+description: "CP-153 (--temporal o --completo): cancelar otra vez la misma cobertura; el backend responde 400 y no cambia nada."
+url: "{{baseUrl}}/api/asignaciones-temporales/{{idAsignacionTemporal}}/cancelacion"
+method: PATCH
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 400', () => pm.response.to.have.status(400));
+      pm.test('Ya fue cancelada', () => pm.expect(pm.response.json().mensaje).to.eql('La asignación temporal ya fue cancelada'));
+    language: text/javascript
+order: 14210

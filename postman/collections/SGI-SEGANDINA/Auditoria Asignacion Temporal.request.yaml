@@ -1,0 +1,44 @@
+$kind: http-request
+description: "CP-153 (--temporal o --completo): la auditoría tiene ASIGNAR_TEMPORAL y CANCELAR_ASIGNACION_TEMPORAL de la cobertura de prueba, con vigilante, zonas y vigencia. El vencimiento no genera fila: se deduce de \"hasta\"."
+url: "{{baseUrl}}/api/auditoria?periodo=HOY&accion=ASIGNAR_TEMPORAL&page=0&size=20"
+method: GET
+queryParams:
+  - key: periodo
+    value: "HOY"
+    disabled: false
+    description: ""
+  - key: accion
+    value: "ASIGNAR_TEMPORAL"
+    disabled: false
+    description: ""
+  - key: page
+    value: "0"
+    disabled: false
+    description: ""
+  - key: size
+    value: "20"
+    disabled: false
+    description: ""
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 200', () => pm.response.to.have.status(200));
+      const id = Number(pm.environment.get('idAsignacionTemporal'));
+      const fila = pm.response.json().contenido.find((r) => r.detalle && r.detalle.idAsignacion === id);
+      pm.test('Fila de creación con vigilante, zonas y vigencia', () => {
+        pm.expect(fila, 'fila ASIGNAR_TEMPORAL').to.be.an('object');
+        pm.expect(fila.detalle).to.include.keys('idUsuario', 'zonaBase', 'zonaCubierta', 'desde', 'hasta', 'motivo');
+      });
+      // La cancelación también quedó registrada
+      pm.sendRequest({
+        url: pm.environment.get('baseUrl') + '/api/auditoria?periodo=HOY&accion=CANCELAR_ASIGNACION_TEMPORAL&page=0&size=20',
+        method: 'GET',
+        header: { Authorization: 'Bearer ' + pm.environment.get('token') },
+      }, (error, respuesta) => {
+        const cancelacion = !error && respuesta.code === 200
+          ? respuesta.json().contenido.find((r) => r.detalle && r.detalle.idAsignacion === id)
+          : null;
+        pm.test('Fila de cancelación', () => pm.expect(cancelacion, 'fila CANCELAR_ASIGNACION_TEMPORAL').to.be.an('object'));
+      });
+    language: text/javascript
+order: 14230

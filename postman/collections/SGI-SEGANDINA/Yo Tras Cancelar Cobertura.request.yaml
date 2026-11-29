@@ -1,0 +1,18 @@
+$kind: http-request
+description: "CP-151 (--temporal o --completo): sin cobertura vigente, GET /api/auth/yo del Vigilante ya no trae cobertura (vuelve a su zona asignada sin ningún proceso)."
+url: "{{baseUrl}}/api/auth/yo"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: "{{tokenVigilante}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 200', () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      pm.test('Sin cobertura', () => pm.expect(data.cobertura).to.eql(null));
+      pm.test('En su zona asignada', () => pm.expect(String(data.idZona)).to.eql(pm.environment.get('idZonaVigilante')));
+    language: text/javascript
+order: 14220

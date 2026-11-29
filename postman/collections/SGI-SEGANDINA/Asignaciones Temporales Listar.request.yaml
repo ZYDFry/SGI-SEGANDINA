@@ -1,0 +1,19 @@
+$kind: http-request
+description: "CP-148: coberturas temporales vigentes y programadas (solo lectura); sin DNI ni contraseña."
+url: "{{baseUrl}}/api/asignaciones-temporales"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Código de estado 200', () => pm.response.to.have.status(200));
+      const data = pm.response.json();
+      pm.test('Es una lista', () => pm.expect(data).to.be.an('array'));
+      pm.test('Solo vigentes y programadas', () =>
+        data.forEach((c) => pm.expect(['VIGENTE', 'PROGRAMADA']).to.include(c.estado)));
+      pm.test('Sin DNI ni contraseña', () => {
+        const texto = pm.response.text();
+        pm.expect(texto).to.not.include('"dni"');
+        pm.expect(texto).to.not.include('contrasena');
+      });
+    language: text/javascript
+order: 14000

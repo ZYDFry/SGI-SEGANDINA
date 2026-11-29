@@ -1,7 +1,7 @@
 // Convierte la colección Postman local (formato v3: un archivo *.request.yaml por petición) al formato
 // v2.1 que entiende Newman. La conversión se hace en memoria en cada corrida: la colección versionada no cambia.
 //
-// Uso directo: node scripts/coleccion.mjs --listar [--completo | --reasignacion | --correccion]   (muestra las peticiones convertidas
+// Uso directo: node scripts/coleccion.mjs --listar [--completo | --reasignacion | --correccion | --temporal]   (muestra las peticiones convertidas
 // y si escriben datos)
 
 import { readFileSync, readdirSync, existsSync } from "node:fs";
@@ -32,6 +32,19 @@ export const PETICIONES_VIGILANTE = new Set([
   "Mis Incidencias Vigilante",
   "Corregir Incidencia Ajena",
   "Cambiar Estado Vigilante",
+  // Coberturas temporales (RF-07): las dos primeras se rechazan siempre (403 y 400); el resto es de --temporal
+  "Asignacion Temporal Crear Vigilante",
+  "Asignacion Temporal Crear Invalida",
+  "Asignacion Temporal Crear",
+  "Asignacion Temporal Crear Solapada",
+  "Asignaciones Temporales Listar Zona",
+  "Yo Durante Cobertura",
+  "Registrar Incidencia Base Durante Cobertura",
+  "Despliegue Durante Cobertura",
+  "Asignacion Temporal Cancelar",
+  "Asignacion Temporal Cancelar De Nuevo",
+  "Yo Tras Cancelar Cobertura",
+  "Auditoria Asignacion Temporal",
 ]);
 
 /**
@@ -72,6 +85,29 @@ export const ESCRITURAS_VIGILANTE = new Set([
 ]);
 
 /**
+ * Cobertura temporal del Vigilante de prueba (CP-148 a CP-153): corre con --completo o con --temporal. Pensada para la
+ * base real, porque solo escribe lo mínimo:
+ * - "Asignacion Temporal Crear" (CP-148): 1 cobertura vigente de 30 minutos en otra zona y 1 fila ASIGNAR_TEMPORAL.
+ * - "Asignacion Temporal Cancelar" (CP-153): la cancela (queda como cancelada, no se borra) y deja 1 fila
+ *   CANCELAR_ASIGNACION_TEMPORAL.
+ * Entre ambas, consultas y rechazos que no escriben: solapamiento (400), GET /api/auth/yo con la cobertura, registro en
+ * la zona asignada (400, no guarda la incidencia), despliegue y listado; después, cancelar de nuevo (400), /yo sin
+ * cobertura y la auditoría. No toca la zona asignada del Vigilante ni registra incidencias.
+ */
+export const ESCRITURAS_TEMPORAL = new Set([
+  "Asignacion Temporal Crear",
+  "Asignacion Temporal Crear Solapada",
+  "Asignaciones Temporales Listar Zona",
+  "Yo Durante Cobertura",
+  "Registrar Incidencia Base Durante Cobertura",
+  "Despliegue Durante Cobertura",
+  "Asignacion Temporal Cancelar",
+  "Asignacion Temporal Cancelar De Nuevo",
+  "Yo Tras Cancelar Cobertura",
+  "Auditoria Asignacion Temporal",
+]);
+
+/**
  * Peticiones que necesitan la sesión del Supervisor (E2E_SUPERVISOR_*); sin esas variables se omiten. No escriben: el
  * backend rechaza las de CP-123 (400 y 403).
  */
@@ -93,11 +129,13 @@ export const RECHAZADAS_GESTION = new Set(["Cambiar Estado Destino Invalido", "C
 
 /**
  * Los login, los GET y las peticiones rechazadas del Vigilante y del Supervisor no modifican datos; el resto solo corre
- * con --completo (o, las de la reasignación, con --reasignacion; las de la corrección, con --correccion).
+ * con --completo (o, las de la reasignación, con --reasignacion; las de la corrección, con --correccion; las de la
+ * cobertura temporal, con --temporal).
  */
 function esLectura(nombre, metodo) {
   if (SOLO_COMPLETO.has(nombre)) return false;
   if (ESCRITURAS_VIGILANTE.has(nombre)) return false;
+  if (ESCRITURAS_TEMPORAL.has(nombre)) return false;
   return metodo === "GET" || nombre === "Login" || RECHAZADAS_GESTION.has(nombre) || PETICIONES_VIGILANTE.has(nombre) ||
     PETICIONES_SUPERVISOR.has(nombre);
 }
@@ -158,6 +196,7 @@ export function cargarColeccion({
   supervisor = true,
   reasignacion = false,
   correccion = false,
+  temporal = false,
 } = {}) {
   const archivos = readdirSync(DIR_COLECCION).filter((f) => f.endsWith(".request.yaml"));
   const peticiones = archivos
@@ -170,7 +209,8 @@ export function cargarColeccion({
       (completo ||
         p.lectura ||
         (reasignacion && ESCRITURAS_VIGILANTE.has(p.nombre)) ||
-        (correccion && ESCRITURAS_CORRECCION.has(p.nombre))) &&
+        (correccion && ESCRITURAS_CORRECCION.has(p.nombre)) ||
+        (temporal && ESCRITURAS_TEMPORAL.has(p.nombre))) &&
       (vigilante || !PETICIONES_VIGILANTE.has(p.nombre)) &&
       (supervisor || !PETICIONES_SUPERVISOR.has(p.nombre)),
   );
@@ -199,11 +239,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const completo = process.argv.includes("--completo");
   const reasignacion = process.argv.includes("--reasignacion");
   const correccion = process.argv.includes("--correccion");
-  const { peticiones, incluidas } = cargarColeccion({ completo, reasignacion, correccion });
+  const temporal = process.argv.includes("--temporal");
+  const { peticiones, incluidas } = cargarColeccion({ completo, reasignacion, correccion, temporal });
   const nombresIncluidos = new Set(incluidas.map((p) => p.nombre));
   for (const p of peticiones) {
     const marca = nombresIncluidos.has(p.nombre) ? "corre " : "omite ";
     console.log(`${marca} ${String(p.orden).padStart(5)} ${p.metodo.padEnd(6)} ${p.lectura ? "lectura  " : "escritura"} ${p.nombre}`);
   }
-  console.log(`\n${peticiones.length} peticiones en la colección; ${incluidas.length} se ejecutan${completo ? " (--completo)" : reasignacion ? " (solo lectura + reasignación CP-121 y CP-125)" : correccion ? " (solo lectura + corrección CP-129 a CP-131)" : " (solo lectura)"}.`);
+  console.log(`\n${peticiones.length} peticiones en la colección; ${incluidas.length} se ejecutan${completo ? " (--completo)" : reasignacion ? " (solo lectura + reasignación CP-121 y CP-125)" : correccion ? " (solo lectura + corrección CP-129 a CP-131)" : temporal ? " (solo lectura + cobertura temporal CP-148 a CP-153)" : " (solo lectura)"}.`);
 }
