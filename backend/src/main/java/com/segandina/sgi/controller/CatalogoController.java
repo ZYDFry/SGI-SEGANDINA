@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.segandina.sgi.dto.response.CatalogosFiltroResponse;
+import com.segandina.sgi.dto.response.EstadoAtencionResponse;
 import com.segandina.sgi.dto.response.NivelGravedadResponse;
 import com.segandina.sgi.dto.response.RolResponse;
 import com.segandina.sgi.dto.response.TipoEventoResponse;
@@ -76,6 +77,16 @@ public class CatalogoController {
 	@GetMapping("/filtros")
 	public CatalogosFiltroResponse filtros() {
 		return catalogoService.listarParaFiltros();
+	}
+
+	/**
+	 * Estados de atención del caso (RF-10), en el orden del flujo. Cualquier rol con token.
+	 *
+	 * @return 200 con los cuatro estados ({@code codigo}, {@code nombre}, {@code orden}, {@code pendiente})
+	 */
+	@GetMapping("/estados-atencion")
+	public List<EstadoAtencionResponse> estadosAtencion() {
+		return catalogoService.listarEstadosAtencion();
 	}
 
 }

@@ -8,11 +8,13 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -22,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.segandina.sgi.config.IncidenciaProperties;
 import com.segandina.sgi.dao.IncidenciaDao;
+import com.segandina.sgi.dao.IncidenciaEstadoDao;
 import com.segandina.sgi.dao.NivelGravedadDao;
 import com.segandina.sgi.dao.TipoEventoDao;
 import com.segandina.sgi.dao.UsuarioDao;
@@ -30,14 +33,20 @@ import com.segandina.sgi.dto.request.IncidenciaFiltro;
 import com.segandina.sgi.dto.request.IncidenciaRequest;
 import com.segandina.sgi.dto.request.PeriodoFiltro;
 import com.segandina.sgi.dto.request.RangoFechas;
+import com.segandina.sgi.dto.request.TransicionEstadoRequest;
+import com.segandina.sgi.dto.response.IncidenciaDetalleResponse;
 import com.segandina.sgi.dto.response.IncidenciaHistorialResponse;
 import com.segandina.sgi.dto.response.IncidenciaResponse;
 import com.segandina.sgi.dto.response.MiIncidenciaResponse;
+import com.segandina.sgi.exception.ParametroInvalidoException;
 import com.segandina.sgi.exception.RecursoNoEncontradoException;
 import com.segandina.sgi.exception.ReglaNegocioException;
 import com.segandina.sgi.model.AccionAuditoria;
+import com.segandina.sgi.model.EstadoAtencion;
 import com.segandina.sgi.model.Incidencia;
+import com.segandina.sgi.model.IncidenciaEstado;
 import com.segandina.sgi.model.NivelGravedad;
+import com.segandina.sgi.model.ResultadoResolucion;
 import com.segandina.sgi.model.TipoEvento;
 import com.segandina.sgi.model.Usuario;
 import com.segandina.sgi.model.Zona;
@@ -49,6 +58,7 @@ import com.segandina.sgi.service.UsuarioService;
 public class IncidenciaServiceImpl implements IncidenciaService {
 
 	private final IncidenciaDao incidenciaDao;
+	private final IncidenciaEstadoDao incidenciaEstadoDao;
 	private final UsuarioDao usuarioDao;
 	private final ZonaDao zonaDao;
 	private final TipoEventoDao tipoEventoDao;
@@ -57,10 +67,11 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 	private final Clock reloj;
 	private final Duration plazoEdicion;
 
-	public IncidenciaServiceImpl(IncidenciaDao incidenciaDao, UsuarioDao usuarioDao, ZonaDao zonaDao,
-			TipoEventoDao tipoEventoDao, NivelGravedadDao nivelGravedadDao, AuditoriaService auditoriaService,
-			Clock reloj, IncidenciaProperties incidenciaProperties) {
+	public IncidenciaServiceImpl(IncidenciaDao incidenciaDao, IncidenciaEstadoDao incidenciaEstadoDao,
+			UsuarioDao usuarioDao, ZonaDao zonaDao, TipoEventoDao tipoEventoDao, NivelGravedadDao nivelGravedadDao,
+			AuditoriaService auditoriaService, Clock reloj, IncidenciaProperties incidenciaProperties) {
 		this.incidenciaDao = incidenciaDao;
+		this.incidenciaEstadoDao = incidenciaEstadoDao;
 		this.usuarioDao = usuarioDao;
 		this.zonaDao = zonaDao;
 		this.tipoEventoDao = tipoEventoDao;
@@ -101,13 +112,18 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 	public IncidenciaResponse corregir(Long idIncidencia, IncidenciaRequest request, Long idUsuario) {
 		Usuario usuario = actor(usuarioDao, idUsuario);
 		// Una incidencia ajena responde igual que una inexistente, para no revelar que existe
-		Incidencia incidencia = incidenciaDao.findById(idIncidencia)
+		// Con la fila bloqueada, para que un cambio de estado simultáneo no se cruce con la corrección
+		Incidencia incidencia = incidenciaDao.findParaGestion(idIncidencia)
 				.filter(i -> usuario.getIdUsuario().equals(i.getUsuario().getIdUsuario()))
 				.orElseThrow(() -> new RecursoNoEncontradoException(INCIDENCIA_NO_EXISTE));
 
 		OffsetDateTime ahora = OffsetDateTime.now(reloj);
 		if (editableHasta(incidencia, ahora) == null) {
 			throw new ReglaNegocioException(IncidenciaService.plazoTerminado(plazoEdicion));
+		}
+		// Solo se corrige lo que nadie empezó a gestionar (RF-10)
+		if (incidencia.getEstadoAtencion() != EstadoAtencion.REGISTRADA) {
+			throw new ReglaNegocioException(INCIDENCIA_EN_GESTION);
 		}
 		// Zona efectiva: la de la incidencia, no la asignada hoy (pudo reasignarse durante el plazo)
 		if (esVigilante(usuario) && !incidencia.getZona().getIdZona().equals(request.idZona())) {
@@ -154,7 +170,70 @@ public class IncidenciaServiceImpl implements IncidenciaService {
 		Specification<Incidencia> spec = IncidenciaDao.conFiltros(rango, null).and(IncidenciaDao.delUsuario(idUsuario));
 		OffsetDateTime ahora = OffsetDateTime.now(reloj);
 		return incidenciaDao.findAll(spec, paginaHistorial(pagina, tamano))
-				.map(i -> MiIncidenciaResponse.desde(i, editableHasta(i, ahora)));
+				// Una incidencia en gestión ya no se corrige: sin plazo, el frontend oculta "Corregir"
+				.map(i -> MiIncidenciaResponse.desde(i,
+						i.getEstadoAtencion() == EstadoAtencion.REGISTRADA ? editableHasta(i, ahora) : null));
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public IncidenciaDetalleResponse obtenerDetalle(Long idIncidencia, Long idUsuario) {
+		Usuario usuario = actor(usuarioDao, idUsuario);
+		// El Vigilante solo ve las suyas; una ajena responde igual que una inexistente
+		Incidencia incidencia = incidenciaDao.findConRelacionesByIdIncidencia(idIncidencia)
+				.filter(i -> !esVigilante(usuario) || usuario.getIdUsuario().equals(i.getUsuario().getIdUsuario()))
+				.orElseThrow(() -> new RecursoNoEncontradoException(INCIDENCIA_NO_EXISTE));
+		return detalle(incidencia, incidencia.getEstadoAtencion(), usuario);
+	}
+
+	@Override
+	@Transactional
+	public IncidenciaDetalleResponse cambiarEstado(Long idIncidencia, TransicionEstadoRequest request,
+			Long idUsuario) {
+		Usuario usuario = actor(usuarioDao, idUsuario);
+		Incidencia incidencia = incidenciaDao.findParaGestion(idIncidencia)
+				.orElseThrow(() -> new RecursoNoEncontradoException(INCIDENCIA_NO_EXISTE));
+
+		EstadoAtencion actual = incidencia.getEstadoAtencion();
+		EstadoAtencion nuevo = request.estadoNuevo();
+		if (!actual.puedePasarA(nuevo)) {
+			throw new ReglaNegocioException(IncidenciaService.transicionNoPermitida(actual, nuevo));
+		}
+		String comentario = request.comentario() == null ? "" : request.comentario().trim();
+		if (comentario.length() < MIN_COMENTARIO) {
+			throw new ParametroInvalidoException("comentario",
+					IncidenciaService.comentarioCorto(actual.esReapertura(nuevo)));
+		}
+		ResultadoResolucion resultado = request.resultado();
+		if (nuevo == EstadoAtencion.RESUELTA && resultado == null) {
+			throw new ParametroInvalidoException("resultado", RESULTADO_OBLIGATORIO);
+		}
+		if (nuevo != EstadoAtencion.RESUELTA && resultado != null) {
+			throw new ParametroInvalidoException("resultado", RESULTADO_SOLO_AL_RESOLVER);
+		}
+
+		try {
+			// El trigger de la BD verifica que "actual" siga siendo el estado y copia "nuevo" a la incidencia
+			incidenciaEstadoDao.save(new IncidenciaEstado(incidencia, actual, nuevo, resultado, comentario, usuario));
+		} catch (DataAccessException ex) {
+			throw new ReglaNegocioException(ESTADO_CAMBIO_CONCURRENTE);
+		}
+
+		Map<String, Object> detalleAuditoria = new LinkedHashMap<>();
+		detalleAuditoria.put("idIncidencia", idIncidencia);
+		detalleAuditoria.put("estadoAnterior", actual.name());
+		detalleAuditoria.put("estadoNuevo", nuevo.name());
+		detalleAuditoria.put("resultado", resultado != null ? resultado.name() : null);
+		auditoriaService.registrar(AccionAuditoria.CAMBIAR_ESTADO_INCIDENCIA, detalleAuditoria, null, usuario);
+
+		// La entidad en memoria aún tiene el estado anterior (el UPDATE lo hizo el trigger): se pasa el nuevo
+		return detalle(incidencia, nuevo, usuario);
+	}
+
+	private IncidenciaDetalleResponse detalle(Incidencia incidencia, EstadoAtencion estadoActual, Usuario usuario) {
+		List<IncidenciaEstado> historial = incidenciaEstadoDao
+				.findByIncidenciaIdIncidenciaOrderByFechaHoraAscIdIncidenciaEstadoAsc(incidencia.getIdIncidencia());
+		return IncidenciaDetalleResponse.de(incidencia, estadoActual, !esVigilante(usuario), historial);
 	}
 
 	// Página del historial: número no negativo, tamaño entre 1 y el máximo, más reciente primero

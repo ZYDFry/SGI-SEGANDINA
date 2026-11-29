@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
+import com.segandina.sgi.model.EstadoAtencion;
 
 /**
  * Pruebas del exportador a PDF: se genera el archivo y se extrae su texto con OpenPDF.
@@ -23,17 +24,29 @@ class PdfExportadorTest {
 
 	@Test
 	void incluyeTituloPeriodoFechaDeGeneracionYFilas() throws IOException {
-		byte[] archivo = exportador.exportar(FilasPrueba.datos(List.of(FilasPrueba.robo())));
+		byte[] archivo = exportador.exportar(FilasPrueba.datos(List.of(FilasPrueba.resuelta())));
 
 		assertEquals("%PDF", new String(Arrays.copyOf(archivo, 4), StandardCharsets.US_ASCII));
 		String texto = texto(archivo);
 		assertTrue(texto.contains("Reporte de incidencias"), texto);
 		assertTrue(texto.contains("Periodo: Últimos 30 días (25/09/2026 al 24/10/2026)"), texto);
+		assertTrue(texto.contains("Estado: Todos"), texto);
+		assertTrue(texto.contains("Estado actual"), texto);
+		assertTrue(texto.contains("Resuelta"), texto);
 		assertTrue(texto.contains("Generado el: 24/10/2026 15:30"), texto);
 		assertTrue(texto.contains("Total de incidencias: 1"), texto);
 		assertTrue(texto.contains("23/10/2026 22:15"), texto);
 		assertTrue(texto.contains("Sede Miraflores"), texto);
 		assertTrue(texto.contains("José Núñez Ruiz"), texto);
+	}
+
+	@Test
+	void muestraElFiltroDeEstadoAplicado() throws IOException {
+		byte[] archivo = exportador.exportar(FilasPrueba.datos(List.of(FilasPrueba.resuelta()),
+				EstadoAtencion.RESUELTA));
+
+		String texto = texto(archivo);
+		assertTrue(texto.contains("Estado: Resuelta"), texto);
 	}
 
 	@Test
@@ -49,7 +62,7 @@ class PdfExportadorTest {
 
 	@Test
 	void repiteLosEncabezadosEnCadaPagina() throws IOException {
-		byte[] archivo = exportador.exportar(FilasPrueba.datos(Collections.nCopies(80, FilasPrueba.robo())));
+		byte[] archivo = exportador.exportar(FilasPrueba.datos(Collections.nCopies(80, FilasPrueba.resuelta())));
 
 		PdfReader lector = new PdfReader(archivo);
 		try {

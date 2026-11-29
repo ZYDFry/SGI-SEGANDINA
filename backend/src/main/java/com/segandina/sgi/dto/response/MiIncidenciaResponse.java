@@ -16,11 +16,12 @@ import com.segandina.sgi.model.Incidencia;
  * @param tipoEvento    tipo de evento
  * @param nivelGravedad nivel de gravedad
  * @param editableHasta hasta cuándo puede corregirla su autor ({@code fecha_registro} más el plazo de corrección);
- *                      {@code null} si el plazo ya venció
+ *                      {@code null} si el plazo ya venció o si el caso ya está en gestión (no está en REGISTRADA)
+ * @param estadoAtencion estado actual del caso (RF-10)
  */
 public record MiIncidenciaResponse(Long idIncidencia, OffsetDateTime fechaHora, OffsetDateTime fechaRegistro,
 		String descripcion, ZonaResponse zona, TipoEventoResponse tipoEvento, NivelGravedadResponse nivelGravedad,
-		OffsetDateTime editableHasta) {
+		OffsetDateTime editableHasta, EstadoAtencionResponse estadoAtencion) {
 
 	/**
 	 * Construye la fila a partir de la entidad, con sus relaciones ya cargadas.
@@ -38,7 +39,8 @@ public record MiIncidenciaResponse(Long idIncidencia, OffsetDateTime fechaHora, 
 				ZonaResponse.desde(incidencia.getZona()),
 				TipoEventoResponse.desde(incidencia.getTipoEvento()),
 				NivelGravedadResponse.desde(incidencia.getNivelGravedad()),
-				editableHasta);
+				editableHasta,
+				EstadoAtencionResponse.desde(incidencia.getEstadoAtencion()));
 	}
 
 }

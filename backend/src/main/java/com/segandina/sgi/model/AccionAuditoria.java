@@ -18,6 +18,7 @@ public enum AccionAuditoria {
 	REASIGNAR_ZONA("Reasignar zona de vigilante"),
 	REGISTRAR_INCIDENCIA("Registrar incidencia"),
 	EDITAR_INCIDENCIA("Corregir incidencia"),
+	CAMBIAR_ESTADO_INCIDENCIA("Cambiar estado de incidencia"),
 	EXPORTAR_REPORTE("Exportar reporte"),
 	CREAR_ZONA("Crear zona"),
 	MODIFICAR_ZONA("Modificar zona"),

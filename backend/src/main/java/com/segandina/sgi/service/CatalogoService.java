@@ -3,6 +3,7 @@ package com.segandina.sgi.service;
 import java.util.List;
 
 import com.segandina.sgi.dto.response.CatalogosFiltroResponse;
+import com.segandina.sgi.dto.response.EstadoAtencionResponse;
 import com.segandina.sgi.dto.response.NivelGravedadResponse;
 import com.segandina.sgi.dto.response.RolResponse;
 import com.segandina.sgi.dto.response.TipoEventoResponse;
@@ -50,5 +51,13 @@ public interface CatalogoService {
 	 * @return los tres catálogos completos, cada registro con su {@code estadoActivo}
 	 */
 	CatalogosFiltroResponse listarParaFiltros();
+
+	/**
+	 * Lista los estados de atención del caso (RF-10), para el filtro {@code estado} y las etiquetas del frontend.
+	 * Salen del enum {@code EstadoAtencion}, que refleja la tabla fija {@code estado_atencion}.
+	 *
+	 * @return los cuatro estados en el orden del flujo (REGISTRADA, EN_ATENCION, RESUELTA, CERRADA)
+	 */
+	List<EstadoAtencionResponse> listarEstadosAtencion();
 
 }

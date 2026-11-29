@@ -6,6 +6,9 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.repository.Repository;
 
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
 import com.segandina.sgi.model.IncidenciaEstado;
 
 /**
@@ -44,6 +47,18 @@ public interface IncidenciaEstadoDao extends Repository<IncidenciaEstado, Long> 
 	 */
 	Optional<IncidenciaEstado> findFirstByIncidenciaIdIncidenciaOrderByFechaHoraDescIdIncidenciaEstadoDesc(
 			Long idIncidencia);
+
+	/**
+	 * Resoluciones (cambios a {@code RESUELTA}) de un conjunto de incidencias, de la más antigua a la más reciente,
+	 * para las columnas "Fecha de resolución" y "Resultado" del reporte (RF-06).
+	 *
+	 * @param ids ids de las incidencias (conviene enviar bloques de hasta 1000)
+	 * @return filas {@code [idIncidencia, fechaHora, resultado]} en orden cronológico
+	 */
+	@Query("SELECT e.incidencia.idIncidencia, e.fechaHora, e.resultado FROM IncidenciaEstado e"
+			+ " WHERE e.estadoNuevo = com.segandina.sgi.model.EstadoAtencion.RESUELTA"
+			+ " AND e.incidencia.idIncidencia IN :ids ORDER BY e.fechaHora, e.idIncidenciaEstado")
+	List<Object[]> buscarResoluciones(@Param("ids") List<Long> ids);
 
 	/**
 	 * Cuenta todos los cambios de estado.

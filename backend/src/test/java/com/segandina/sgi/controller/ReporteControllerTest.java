@@ -59,7 +59,7 @@ class ReporteControllerTest {
 	@Test
 	void excelSeDescargaComoAdjuntoConLosFiltros() throws Exception {
 		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.PERSONALIZADO, LocalDate.of(2026, 10, 1),
-				LocalDate.of(2026, 10, 24), 1, (short) 2, null);
+				LocalDate.of(2026, 10, 24), 1, (short) 2, null, null);
 		when(reporteService.exportar(FormatoReporte.EXCEL, filtro, ID_USUARIO)).thenReturn(
 				new ArchivoReporte("incidencias_2026-10-24.xlsx", FormatoReporte.EXCEL, new byte[] { 1, 2, 3 }));
 
@@ -86,7 +86,7 @@ class ReporteControllerTest {
 				.andExpect(header().string("Content-Disposition",
 						"attachment; filename=\"incidencias_2026-10-24.pdf\""));
 		verify(reporteService).exportar(FormatoReporte.PDF,
-				new IncidenciaFiltro(Periodo.HOY, null, null, null, null, null), ID_USUARIO);
+				new IncidenciaFiltro(Periodo.HOY, null, null, null, null, null, null), ID_USUARIO);
 	}
 
 	@Test

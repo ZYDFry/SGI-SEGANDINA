@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.segandina.sgi.dto.request.IncidenciaFiltro;
 import com.segandina.sgi.dto.request.IncidenciaRequest;
 import com.segandina.sgi.dto.request.PeriodoFiltro;
+import com.segandina.sgi.dto.request.TransicionEstadoRequest;
+import com.segandina.sgi.dto.response.IncidenciaDetalleResponse;
 import com.segandina.sgi.dto.response.IncidenciaHistorialResponse;
 import com.segandina.sgi.dto.response.IncidenciaResponse;
 import com.segandina.sgi.dto.response.MiIncidenciaResponse;
@@ -25,7 +27,7 @@ import com.segandina.sgi.service.IncidenciaService;
 import jakarta.validation.Valid;
 
 /**
- * Endpoints de incidencias: registro y corrección por el autor (RF-03) e historial (RF-04).
+ * Endpoints de incidencias: registro y corrección por el autor (RF-03) , historial (RF-04) y gestión del caso (RF-10).
  */
 @RestController
 @RequestMapping("/api/incidencias")
@@ -73,7 +75,8 @@ public class IncidenciaController {
 	 * <p>
 	 * Query params: {@code periodo} (HOY, ULTIMOS_7_DIAS, ULTIMOS_30_DIAS por defecto, MES_ACTUAL, ANIO_ACTUAL,
 	 * PERSONALIZADO), {@code desde} y {@code hasta} (AAAA-MM-DD, solo con PERSONALIZADO), {@code idZona},
-	 * {@code idNivelGravedad} e {@code idTipoEvento}.
+	 * {@code idNivelGravedad}, {@code idTipoEvento} y {@code estado} (estado de atención actual: REGISTRADA, EN_ATENCION,
+	 * RESUELTA o CERRADA; otro valor responde 400).
 	 *
 	 * @param filtro filtros tomados de los query params
 	 * @param page   página desde 0
@@ -104,6 +107,35 @@ public class IncidenciaController {
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		return PaginaResponse.desde(incidenciaService.buscarPropias(filtro, Long.valueOf(jwt.getSubject()), page, size));
+	}
+
+	/**
+	 * Detalle del caso (RF-10): el hecho, el estado actual, las transiciones permitidas y el historial de estados.
+	 * Roles: Administrador y Supervisor (cualquier incidencia) y Vigilante (solo las que registró).
+	 *
+	 * @param id  id de la incidencia
+	 * @param jwt token ya validado; su {@code sub} es el id del usuario
+	 * @return 200 con el detalle; 401 sin token válido; 404 si no existe o, para un Vigilante, es ajena
+	 */
+	@GetMapping("/{id}")
+	public IncidenciaDetalleResponse obtenerDetalle(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+		return incidenciaService.obtenerDetalle(id, Long.valueOf(jwt.getSubject()));
+	}
+
+	/**
+	 * Cambia el estado del caso (RF-10). Roles: Administrador y Supervisor.
+	 *
+	 * @param id      id de la incidencia
+	 * @param request estado nuevo, comentario (10 a 1000 caracteres; al reabrir, el motivo) y resultado (solo al
+	 *                resolver)
+	 * @param jwt     token ya validado; su {@code sub} es quien hace el cambio
+	 * @return 200 con el detalle actualizado; 400 si la transición no está permitida o el comentario o el resultado no
+	 *         cumplen las reglas; 401 sin token válido; 403 con rol Vigilante; 404 si la incidencia no existe
+	 */
+	@PostMapping("/{id}/estados")
+	public IncidenciaDetalleResponse cambiarEstado(@PathVariable Long id,
+			@Valid @RequestBody TransicionEstadoRequest request, @AuthenticationPrincipal Jwt jwt) {
+		return incidenciaService.cambiarEstado(id, request, Long.valueOf(jwt.getSubject()));
 	}
 
 }

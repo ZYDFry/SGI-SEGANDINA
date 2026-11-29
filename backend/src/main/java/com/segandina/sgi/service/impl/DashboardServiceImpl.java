@@ -1,8 +1,12 @@
 package com.segandina.sgi.service.impl;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -18,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.segandina.sgi.dao.ConteoAgrupado;
 import com.segandina.sgi.dao.ConteoDiario;
 import com.segandina.sgi.dao.DespliegueZonaDao;
+import com.segandina.sgi.dao.GestionEstadisticasDao.EventosGestion;
+import com.segandina.sgi.dao.GestionEstadisticasDao.FotoGestion;
+import com.segandina.sgi.dao.GestionEstadisticasDao.TiemposCaso;
 import com.segandina.sgi.dao.IncidenciaDao;
 import com.segandina.sgi.dao.NivelGravedadDao;
 import com.segandina.sgi.dto.request.Agrupacion;
@@ -27,6 +34,7 @@ import com.segandina.sgi.dto.request.RangoFechas;
 import com.segandina.sgi.dto.response.CargaZonaResponse;
 import com.segandina.sgi.dto.response.ConteoResponse;
 import com.segandina.sgi.dto.response.DespliegueZonaResponse;
+import com.segandina.sgi.dto.response.GestionKpisResponse;
 import com.segandina.sgi.dto.response.KpisResponse;
 import com.segandina.sgi.dto.response.SerieTiempoResponse;
 import com.segandina.sgi.model.DespliegueZona;
@@ -147,6 +155,69 @@ public class DashboardServiceImpl implements DashboardService {
 					CargaZonaResponse.de(conteo.id().intValue(), conteo.nombre(), conteo.total(), 0));
 		}
 		return filas.values().stream().sorted(ORDEN_CARGA).toList();
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public GestionKpisResponse gestion(IncidenciaFiltro filtro) {
+		RangoFechas rango = rango(filtro);
+		FotoGestion foto = incidenciaDao.fotoActual(filtro, OffsetDateTime.now(reloj));
+		EventosGestion eventos = incidenciaDao.eventosEnRango(rango, filtro);
+		List<TiemposCaso> casos = incidenciaDao.tiemposDeCasos(rango, filtro);
+
+		List<Double> horasAtencion = new ArrayList<>();
+		List<Double> horasResolucion = new ArrayList<>();
+		long resueltas = 0;
+		long reabiertas = 0;
+		for (TiemposCaso caso : casos) {
+			if (caso.primeraAtencion() != null) {
+				horasAtencion.add(horas(caso.fechaRegistro(), caso.primeraAtencion()));
+			}
+			if (caso.primeraResolucion() != null) {
+				horasResolucion.add(horas(caso.fechaRegistro(), caso.primeraResolucion()));
+				resueltas++;
+				if (caso.reaperturas() > 0) {
+					reabiertas++;
+				}
+			}
+		}
+		Double promedio = horasResolucion.isEmpty() ? null
+				: redondear(horasResolucion.stream().mapToDouble(Double::doubleValue).average().orElseThrow(), 2);
+		Double tasa = resueltas == 0 ? null : redondear((double) reabiertas / resueltas, 4);
+
+		List<GestionKpisResponse.TramoAntiguedad> antiguedad = List.of(
+				new GestionKpisResponse.TramoAntiguedad("MENOS_24H", "Menos de 24 h", foto.pendientesMenos24h()),
+				new GestionKpisResponse.TramoAntiguedad("DE_1_A_3_DIAS", "1 a 3 días", foto.pendientes1a3d()),
+				new GestionKpisResponse.TramoAntiguedad("DE_3_A_7_DIAS", "3 a 7 días", foto.pendientes3a7d()),
+				new GestionKpisResponse.TramoAntiguedad("MAS_7_DIAS", "Más de 7 días", foto.pendientesMas7d()));
+		return new GestionKpisResponse(rango.desde(), rango.hasta(), foto.registradas() + foto.enAtencion(),
+				foto.registradas(), foto.enAtencion(), foto.resueltas(), eventos.cerradas(), eventos.reaperturas(),
+				mediana(horasAtencion), mediana(horasResolucion), promedio, tasa, antiguedad);
+	}
+
+	/**
+	 * Mediana de una lista de valores: el valor central o, con cantidad par, el promedio de los dos centrales.
+	 *
+	 * @param valores valores en cualquier orden (no se modifica)
+	 * @return la mediana redondeada a 2 decimales, o {@code null} si la lista está vacía
+	 */
+	static Double mediana(List<Double> valores) {
+		if (valores.isEmpty()) {
+			return null;
+		}
+		List<Double> ordenados = valores.stream().sorted().toList();
+		int medio = ordenados.size() / 2;
+		double valor = ordenados.size() % 2 == 1 ? ordenados.get(medio)
+				: (ordenados.get(medio - 1) + ordenados.get(medio)) / 2;
+		return redondear(valor, 2);
+	}
+
+	private static double horas(OffsetDateTime desde, OffsetDateTime hasta) {
+		return Duration.between(desde, hasta).toSeconds() / 3600.0;
+	}
+
+	private static double redondear(double valor, int decimales) {
+		return BigDecimal.valueOf(valor).setScale(decimales, RoundingMode.HALF_UP).doubleValue();
 	}
 
 	private RangoFechas rango(IncidenciaFiltro filtro) {

@@ -40,7 +40,7 @@ class IncidenciaDaoTest {
 
 	private static final RangoFechas DIA_24 = new RangoFechas(LocalDate.of(2026, 10, 24), LocalDate.of(2026, 10, 24));
 	private static final RangoFechas SEMANA = new RangoFechas(LocalDate.of(2026, 10, 18), LocalDate.of(2026, 10, 24));
-	private static final IncidenciaFiltro SIN_FILTROS = new IncidenciaFiltro(null, null, null, null, null, null);
+	private static final IncidenciaFiltro SIN_FILTROS = new IncidenciaFiltro(null, null, null, null, null, null, null);
 
 	@Autowired
 	private IncidenciaDao incidenciaDao;
@@ -109,7 +109,7 @@ class IncidenciaDaoTest {
 		assertEquals(callao.getIdZona(), usuarioDao.findByDni("22222222").orElseThrow().getZona().getIdZona());
 		assertEquals(antes, zonasDeSusIncidencias());
 		assertEquals(3, incidenciaDao.count(IncidenciaDao.conFiltros(SEMANA,
-				new IncidenciaFiltro(null, null, null, miraflores.getIdZona(), null, null))));
+				new IncidenciaFiltro(null, null, null, miraflores.getIdZona(), null, null, null))));
 	}
 
 	@Test
@@ -171,7 +171,7 @@ class IncidenciaDaoTest {
 	@Test
 	void historialCombinaZonaNivelYTipo() {
 		IncidenciaFiltro filtro = new IncidenciaFiltro(null, null, null, miraflores.getIdZona(),
-				alta.getIdNivelGravedad(), alerta.getIdTipoEvento());
+				alta.getIdNivelGravedad(), alerta.getIdTipoEvento(), null);
 
 		assertEquals(1, incidenciaDao.count(IncidenciaDao.conFiltros(DIA_24, filtro)));
 	}
@@ -188,7 +188,7 @@ class IncidenciaDaoTest {
 				incidenciaDao.contarPorTipo(SEMANA, SIN_FILTROS));
 		assertEquals(List.of(new ConteoAgrupado(alta.getIdNivelGravedad().longValue(), "Alta", 3)),
 				incidenciaDao.contarPorNivel(SEMANA,
-						new IncidenciaFiltro(null, null, null, null, alta.getIdNivelGravedad(), null)));
+						new IncidenciaFiltro(null, null, null, null, alta.getIdNivelGravedad(), null, null)));
 	}
 
 	@Test
@@ -202,7 +202,7 @@ class IncidenciaDaoTest {
 				new ConteoDiario(LocalDate.of(2026, 10, 23), 1),
 				new ConteoDiario(LocalDate.of(2026, 10, 24), 2)),
 				incidenciaDao.contarPorDia(SEMANA,
-						new IncidenciaFiltro(null, null, null, miraflores.getIdZona(), null, null)));
+						new IncidenciaFiltro(null, null, null, miraflores.getIdZona(), null, null, null)));
 	}
 
 	@Test

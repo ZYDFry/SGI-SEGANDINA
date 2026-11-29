@@ -11,6 +11,7 @@ import com.segandina.sgi.dao.RolDao;
 import com.segandina.sgi.dao.TipoEventoDao;
 import com.segandina.sgi.dao.ZonaDao;
 import com.segandina.sgi.dto.response.CatalogosFiltroResponse;
+import com.segandina.sgi.dto.response.EstadoAtencionResponse;
 import com.segandina.sgi.dto.response.NivelGravedadResponse;
 import com.segandina.sgi.dto.response.RolResponse;
 import com.segandina.sgi.dto.response.TipoEventoResponse;
@@ -65,6 +66,11 @@ public class CatalogoServiceImpl implements CatalogoService {
 						.map(ZonaResponse::desde).toList(),
 				tipoEventoDao.findAllByOrderByNombreTipoEventoAsc().stream().map(TipoEventoResponse::desde).toList(),
 				nivelGravedadDao.findAllByOrderByOrdenAsc().stream().map(NivelGravedadResponse::desde).toList());
+	}
+
+	@Override
+	public List<EstadoAtencionResponse> listarEstadosAtencion() {
+		return EstadoAtencionResponse.todos();
 	}
 
 }

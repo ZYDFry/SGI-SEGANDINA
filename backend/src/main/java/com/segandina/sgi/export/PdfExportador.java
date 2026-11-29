@@ -19,14 +19,14 @@ import com.lowagie.text.pdf.PdfWriter;
 import com.segandina.sgi.dto.response.IncidenciaHistorialResponse;
 
 /**
- * Exporta el reporte a PDF con OpenPDF: A4 horizontal con título, periodo aplicado, fecha de generación, total
- * de incidencias y una tabla cuyos encabezados se repiten en cada página.
+ * Exporta el reporte a PDF con OpenPDF: A4 horizontal con título, periodo y estado aplicados, fecha de generación,
+ * total de incidencias y una tabla cuyos encabezados se repiten en cada página.
  */
 @Component
 public class PdfExportador implements ExportadorReporte {
 
 	// Ancho relativo de cada columna, en el orden de ColumnasReporte.ENCABEZADOS
-	private static final float[] ANCHOS = { 5, 11, 15, 13, 8, 18, 30 };
+	private static final float[] ANCHOS = { 5, 11, 14, 12, 8, 9, 16, 27 };
 	private static final Color FONDO_ENCABEZADO = new Color(220, 226, 235);
 
 	private static final Font TITULO = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16);
@@ -52,6 +52,7 @@ public class PdfExportador implements ExportadorReporte {
 			titulo.setSpacingAfter(10);
 			documento.add(titulo);
 			documento.add(new Paragraph("Periodo: " + ColumnasReporte.periodoAplicado(datos), NORMAL));
+			documento.add(new Paragraph("Estado: " + ColumnasReporte.estadoAplicado(datos), NORMAL));
 			documento.add(new Paragraph("Generado el: " + ColumnasReporte.fechaHora(datos.generadoEn()), NORMAL));
 			Paragraph total = new Paragraph("Total de incidencias: " + datos.filas().size(), NORMAL);
 			total.setSpacingAfter(10);
@@ -77,12 +78,14 @@ public class PdfExportador implements ExportadorReporte {
 			celda.setPadding(4);
 			tabla.addCell(celda);
 		}
-		for (IncidenciaHistorialResponse fila : datos.filas()) {
+		for (FilaReporte filaReporte : datos.filas()) {
+			IncidenciaHistorialResponse fila = filaReporte.incidencia();
 			tabla.addCell(celda(String.valueOf(fila.idIncidencia())));
 			tabla.addCell(celda(ColumnasReporte.fechaHora(fila.fechaHora())));
 			tabla.addCell(celda(fila.zona().nombreZona()));
 			tabla.addCell(celda(fila.tipoEvento().nombreTipoEvento()));
 			tabla.addCell(celda(fila.nivelGravedad().nombreNivel()));
+			tabla.addCell(celda(ColumnasReporte.estado(fila)));
 			tabla.addCell(celda(ColumnasReporte.registrador(fila)));
 			tabla.addCell(celda(fila.descripcion()));
 		}

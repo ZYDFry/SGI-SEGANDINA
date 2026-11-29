@@ -1,18 +1,23 @@
 package com.segandina.sgi.service;
 
 import java.time.Duration;
+import java.util.Comparator;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
 
 import com.segandina.sgi.dto.request.IncidenciaFiltro;
 import com.segandina.sgi.dto.request.IncidenciaRequest;
 import com.segandina.sgi.dto.request.PeriodoFiltro;
+import com.segandina.sgi.dto.request.TransicionEstadoRequest;
+import com.segandina.sgi.dto.response.IncidenciaDetalleResponse;
 import com.segandina.sgi.dto.response.IncidenciaHistorialResponse;
 import com.segandina.sgi.dto.response.IncidenciaResponse;
 import com.segandina.sgi.dto.response.MiIncidenciaResponse;
+import com.segandina.sgi.model.EstadoAtencion;
 
 /**
- * Lógica de negocio de incidencias: registro (RF-03) e historial (RF-04).
+ * Lógica de negocio de incidencias: registro y corrección (RF-03), historial (RF-04) y gestión del caso (RF-10).
  */
 public interface IncidenciaService {
 
@@ -42,6 +47,49 @@ public interface IncidenciaService {
 
 	/** Rechazo cuando la incidencia no existe o no la registró quien la pide (no revela que existe). */
 	String INCIDENCIA_NO_EXISTE = "La incidencia no existe";
+
+	/** Rechazo al corregir una incidencia que ya no está en REGISTRADA (RF-03 y RF-10). */
+	String INCIDENCIA_EN_GESTION = "La incidencia ya está en gestión";
+
+	/** Largo mínimo del comentario de una transición, sin contar los espacios de los extremos (RF-10). */
+	int MIN_COMENTARIO = 10;
+
+	/** Rechazo cuando otro usuario cambió el estado entre la lectura y la inserción (lo detecta el trigger de la BD). */
+	String ESTADO_CAMBIO_CONCURRENTE =
+			"El estado de la incidencia cambió mientras se guardaba; actualice e intente de nuevo";
+
+	/** Detalle del campo {@code resultado} cuando se resuelve sin resultado. */
+	String RESULTADO_OBLIGATORIO = "es obligatorio al pasar a Resuelta";
+
+	/** Detalle del campo {@code resultado} cuando se envía en una transición que no es la resolución. */
+	String RESULTADO_SOLO_AL_RESOLVER = "solo se indica al pasar a Resuelta";
+
+	/**
+	 * Mensaje de rechazo de una transición no permitida.
+	 *
+	 * @param actual estado actual del caso
+	 * @param nuevo  estado pedido
+	 * @return p. ej. "No se puede pasar de Registrada a Resuelta; desde Registrada solo se puede pasar a En atención"
+	 */
+	static String transicionNoPermitida(EstadoAtencion actual, EstadoAtencion nuevo) {
+		String destinos = actual.getTransicionesPermitidas().stream()
+				.sorted(Comparator.comparingInt(EstadoAtencion::getOrden))
+				.map(EstadoAtencion::getEtiqueta)
+				.collect(Collectors.joining(" o "));
+		return "No se puede pasar de " + actual.getEtiqueta() + " a " + nuevo.getEtiqueta() + "; desde "
+				+ actual.getEtiqueta() + " solo se puede pasar a " + destinos;
+	}
+
+	/**
+	 * Detalle del campo {@code comentario} cuando es demasiado corto.
+	 *
+	 * @param reapertura {@code true} si la transición es una reapertura (el comentario es el motivo)
+	 * @return p. ej. "el motivo de la reapertura debe tener al menos 10 caracteres"
+	 */
+	static String comentarioCorto(boolean reapertura) {
+		return (reapertura ? "el motivo de la reapertura" : "el comentario") + " debe tener al menos "
+				+ MIN_COMENTARIO + " caracteres";
+	}
 
 	/**
 	 * Mensaje de rechazo cuando ya pasó el plazo de corrección.
@@ -78,7 +126,8 @@ public interface IncidenciaService {
 
 	/**
 	 * Corrección por el autor (RF-03): reemplaza zona, tipo, nivel, descripción y, si se envía, la fecha y hora de
-	 * una incidencia propia, dentro del plazo {@code incidencias.plazo-edicion} contado desde {@code fecha_registro}.
+	 * una incidencia propia, dentro del plazo {@code incidencias.plazo-edicion} contado desde {@code fecha_registro}
+	 * y solo mientras el caso siga en REGISTRADA.
 	 * Aplica las mismas reglas que el registro; el Vigilante no puede cambiar la zona de la incidencia. Si algo
 	 * cambió, audita {@code EDITAR_INCIDENCIA} con los valores antes y después de los campos modificados; si no
 	 * cambió nada, no guarda ni audita.
@@ -90,7 +139,8 @@ public interface IncidenciaService {
 	 * @throws com.segandina.sgi.exception.CredencialesInvalidasException si el usuario no existe o está inactivo
 	 * @throws com.segandina.sgi.exception.RecursoNoEncontradoException si la incidencia no existe o la registró otro
 	 *         usuario
-	 * @throws com.segandina.sgi.exception.ReglaNegocioException si venció el plazo, si el Vigilante cambia la zona o
+	 * @throws com.segandina.sgi.exception.ReglaNegocioException si venció el plazo, si el caso ya está en gestión, si
+	 *         el Vigilante cambia la zona o
 	 *         si los datos incumplen una regla del registro
 	 */
 	IncidenciaResponse corregir(Long idIncidencia, IncidenciaRequest request, Long idUsuario);
@@ -119,5 +169,38 @@ public interface IncidenciaService {
 	 * @throws com.segandina.sgi.exception.ReglaNegocioException si el rango de fechas no es válido
 	 */
 	Page<MiIncidenciaResponse> buscarPropias(PeriodoFiltro filtro, Long idUsuario, int pagina, int tamano);
+
+	/**
+	 * Detalle del caso (RF-10): el hecho, el estado actual, las transiciones que el usuario puede hacer y el historial
+	 * de estados. El Administrador y el Supervisor ven cualquier incidencia; el Vigilante, solo las que registró.
+	 *
+	 * @param idIncidencia id de la incidencia
+	 * @param idUsuario    id del usuario, tomado del token
+	 * @return el detalle; {@code accionesPermitidas} vacía para el Vigilante
+	 * @throws com.segandina.sgi.exception.CredencialesInvalidasException si el usuario no existe o está inactivo
+	 * @throws com.segandina.sgi.exception.RecursoNoEncontradoException si no existe o, para un Vigilante, la registró
+	 *         otro usuario
+	 */
+	IncidenciaDetalleResponse obtenerDetalle(Long idIncidencia, Long idUsuario);
+
+	/**
+	 * Cambia el estado del caso (RF-10). Bloquea la fila de la incidencia, valida la transición con
+	 * {@link EstadoAtencion#puedePasarA}, el comentario (10 a 1000 caracteres; al reabrir, el motivo) y el resultado
+	 * (obligatorio solo al pasar a RESUELTA), inserta el cambio en {@code incidencia_estado} con el estado actual como
+	 * anterior y audita {@code CAMBIAR_ESTADO_INCIDENCIA} con {@code {idIncidencia, estadoAnterior, estadoNuevo,
+	 * resultado}} (sin el comentario, que queda en el historial). Solo lo llaman el Supervisor y el Administrador
+	 * (lo restringe la seguridad de la ruta).
+	 *
+	 * @param idIncidencia id de la incidencia
+	 * @param request      estado nuevo, comentario y resultado
+	 * @param idUsuario    id del usuario, tomado del token
+	 * @return el detalle con el estado nuevo y el historial actualizado
+	 * @throws com.segandina.sgi.exception.CredencialesInvalidasException si el usuario no existe o está inactivo
+	 * @throws com.segandina.sgi.exception.RecursoNoEncontradoException si la incidencia no existe
+	 * @throws com.segandina.sgi.exception.ReglaNegocioException si la transición no está permitida, si el comentario o
+	 *         el resultado no cumplen las reglas (con el campo en {@code detalles}) o si otro usuario cambió el estado a
+	 *         la vez
+	 */
+	IncidenciaDetalleResponse cambiarEstado(Long idIncidencia, TransicionEstadoRequest request, Long idUsuario);
 
 }

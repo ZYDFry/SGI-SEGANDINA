@@ -16,6 +16,7 @@ import com.segandina.sgi.dao.RolDao;
 import com.segandina.sgi.dao.TipoEventoDao;
 import com.segandina.sgi.dao.ZonaDao;
 import com.segandina.sgi.dto.response.CatalogosFiltroResponse;
+import com.segandina.sgi.dto.response.EstadoAtencionResponse;
 import com.segandina.sgi.dto.response.NivelGravedadResponse;
 import com.segandina.sgi.dto.response.TipoEventoResponse;
 import com.segandina.sgi.dto.response.ZonaResponse;
@@ -83,6 +84,18 @@ class CatalogoServiceImplTest {
 		when(zonaDao.findByEstadoActivoTrueOrderByNombreZonaAsc()).thenReturn(List.of());
 
 		assertEquals(List.of(), catalogoService.listarZonasActivas());
+	}
+
+	@Test
+	void estadosDeAtencionEnElOrdenDelFlujo() {
+		List<EstadoAtencionResponse> estados = catalogoService.listarEstadosAtencion();
+
+		assertEquals(List.of("REGISTRADA", "EN_ATENCION", "RESUELTA", "CERRADA"),
+				estados.stream().map(EstadoAtencionResponse::codigo).toList());
+		assertEquals(List.of("Registrada", "En atención", "Resuelta", "Cerrada"),
+				estados.stream().map(EstadoAtencionResponse::nombre).toList());
+		assertEquals(List.of(true, true, false, false),
+				estados.stream().map(EstadoAtencionResponse::pendiente).toList());
 	}
 
 	@Test

@@ -43,7 +43,7 @@ public class IncidenciaEstadisticasDaoImpl implements IncidenciaEstadisticasDao 
 	public List<ConteoDiario> contarPorDia(RangoFechas rango, IncidenciaFiltro filtro) {
 		Map<String, Object> parametros = new HashMap<>();
 		String condiciones = condiciones(rango, filtro, parametros,
-				"i.fecha_hora", "i.id_zona", "i.id_nivel_gravedad", "i.id_tipo_evento");
+				"i.fecha_hora", "i.id_zona", "i.id_nivel_gravedad", "i.id_tipo_evento", "i.estado_atencion", true);
 		Query consulta = entityManager.createNativeQuery(
 				"SELECT to_char(i.fecha_hora AT TIME ZONE 'America/Lima', 'YYYY-MM-DD') AS dia, COUNT(*) AS total"
 						+ " FROM incidencia i WHERE " + condiciones
@@ -59,7 +59,8 @@ public class IncidenciaEstadisticasDaoImpl implements IncidenciaEstadisticasDao 
 			RangoFechas rango, IncidenciaFiltro filtro) {
 		Map<String, Object> parametros = new HashMap<>();
 		String condiciones = condiciones(rango, filtro, parametros,
-				"i.fechaHora", "i.zona.idZona", "i.nivelGravedad.idNivelGravedad", "i.tipoEvento.idTipoEvento");
+				"i.fechaHora", "i.zona.idZona", "i.nivelGravedad.idNivelGravedad", "i.tipoEvento.idTipoEvento",
+				"i.estadoAtencion", false);
 		String id = "g." + campoId;
 		String nombre = "g." + campoNombre;
 		Query consulta = entityManager.createQuery(
@@ -74,12 +75,26 @@ public class IncidenciaEstadisticasDaoImpl implements IncidenciaEstadisticasDao 
 				.toList();
 	}
 
-	// Arma el WHERE con los nombres de columna (nativa) o de atributo (JPQL) recibidos y llena sus parámetros
+	// Arma el WHERE con los nombres de columna (nativa) o de atributo (JPQL) recibidos y llena sus parámetros. En la
+	// consulta nativa el estado viaja como texto; en JPQL, como el enum del atributo
 	private static String condiciones(RangoFechas rango, IncidenciaFiltro filtro, Map<String, Object> parametros,
-			String fechaHora, String idZona, String idNivel, String idTipo) {
+			String fechaHora, String idZona, String idNivel, String idTipo, String estado, boolean nativa) {
 		StringBuilder sql = new StringBuilder(fechaHora + " >= :inicio AND " + fechaHora + " < :fin");
 		parametros.put("inicio", rango.inicio());
 		parametros.put("fin", rango.fin());
+		sql.append(filtrosCatalogo(filtro, parametros, idZona, idNivel, idTipo));
+		if (filtro != null && filtro.estado() != null) {
+			sql.append(" AND ").append(estado).append(" = :estado");
+			parametros.put("estado", nativa ? filtro.estado().name() : filtro.estado());
+		}
+		return sql.toString();
+	}
+
+	// Condiciones de zona, nivel y tipo (solo las que tienen valor), cada una precedida de " AND ". También las usa
+	// GestionEstadisticasDaoImpl, cuyos indicadores no se filtran por estado.
+	static String filtrosCatalogo(IncidenciaFiltro filtro, Map<String, Object> parametros, String idZona,
+			String idNivel, String idTipo) {
+		StringBuilder sql = new StringBuilder();
 		if (filtro != null) {
 			if (filtro.idZona() != null) {
 				sql.append(" AND ").append(idZona).append(" = :idZona");

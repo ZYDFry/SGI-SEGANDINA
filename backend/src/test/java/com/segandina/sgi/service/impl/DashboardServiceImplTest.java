@@ -1,6 +1,7 @@
 package com.segandina.sgi.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,6 +24,9 @@ import com.segandina.sgi.config.RelojConfig;
 import com.segandina.sgi.dao.ConteoAgrupado;
 import com.segandina.sgi.dao.ConteoDiario;
 import com.segandina.sgi.dao.DespliegueZonaDao;
+import com.segandina.sgi.dao.GestionEstadisticasDao.EventosGestion;
+import com.segandina.sgi.dao.GestionEstadisticasDao.FotoGestion;
+import com.segandina.sgi.dao.GestionEstadisticasDao.TiemposCaso;
 import com.segandina.sgi.dao.IncidenciaDao;
 import com.segandina.sgi.dao.NivelGravedadDao;
 import com.segandina.sgi.dto.request.Agrupacion;
@@ -32,11 +36,13 @@ import com.segandina.sgi.dto.request.RangoFechas;
 import com.segandina.sgi.dto.response.CargaZonaResponse;
 import com.segandina.sgi.dto.response.ConteoResponse;
 import com.segandina.sgi.dto.response.DespliegueZonaResponse;
+import com.segandina.sgi.dto.response.GestionKpisResponse;
 import com.segandina.sgi.dto.response.KpisResponse;
 import com.segandina.sgi.dto.response.SerieTiempoResponse;
 import com.segandina.sgi.dto.response.SerieTiempoResponse.Punto;
 import com.segandina.sgi.exception.ReglaNegocioException;
 import com.segandina.sgi.model.DespliegueZona;
+import com.segandina.sgi.model.EstadoAtencion;
 import com.segandina.sgi.model.NivelGravedad;
 
 /**
@@ -210,7 +216,7 @@ class DashboardServiceImplTest {
 
 	@Test
 	void cargaPorZonaConZonaFiltradaDevuelveSoloEsaZona() {
-		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.HOY, null, null, 1, null, null);
+		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.HOY, null, null, 1, null, null, null);
 		when(despliegueZonaDao.findAll(any(Sort.class))).thenReturn(List.of(
 				new DespliegueZona(2, "Almacén Callao", 1L), new DespliegueZona(1, "Sede Miraflores", 3L)));
 		when(incidenciaDao.contarPorZona(any(), eq(filtro))).thenReturn(List.of(
@@ -223,7 +229,7 @@ class DashboardServiceImplTest {
 	@Test
 	void conteosPorZonaYTipoUsanElRangoResuelto() {
 		RangoFechas hoy = new RangoFechas(LocalDate.of(2026, 10, 24), LocalDate.of(2026, 10, 24));
-		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.HOY, null, null, 1, null, null);
+		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.HOY, null, null, 1, null, null, null);
 		when(incidenciaDao.contarPorZona(hoy, filtro)).thenReturn(List.of(new ConteoAgrupado(1L, "Sede Miraflores", 4)));
 		when(incidenciaDao.contarPorTipo(hoy, filtro)).thenReturn(List.of());
 
@@ -245,12 +251,90 @@ class DashboardServiceImplTest {
 	}
 
 	private static IncidenciaFiltro filtro(Periodo periodo) {
-		return new IncidenciaFiltro(periodo, null, null, null, null, null);
+		return new IncidenciaFiltro(periodo, null, null, null, null, null, null);
+	}
+
+	// --- Gestión del caso (RF-10) ---
+
+	@Test
+	void gestionCalculaFotoEventosMedianasPromedioYTasa() {
+		IncidenciaFiltro filtro = filtro(Periodo.ULTIMOS_7_DIAS);
+		RangoFechas rango = RangoFechas.resolver(Periodo.ULTIMOS_7_DIAS, null, null, RELOJ);
+		OffsetDateTime ahora = OffsetDateTime.now(RELOJ);
+		when(incidenciaDao.fotoActual(filtro, ahora)).thenReturn(new FotoGestion(2, 3, 1, 1, 2, 0, 2));
+		when(incidenciaDao.eventosEnRango(rango, filtro)).thenReturn(new EventosGestion(4, 1));
+		OffsetDateTime registro = ahora.minusDays(3);
+		when(incidenciaDao.tiemposDeCasos(rango, filtro)).thenReturn(List.of(
+				// Atendida a la 1 h, resuelta a las 10 h y reabierta
+				new TiemposCaso(registro, registro.plusHours(1), registro.plusHours(10), 1),
+				// Atendida a las 2 h, resuelta a las 30 h
+				new TiemposCaso(registro, registro.plusHours(2), registro.plusHours(30), 0),
+				// Atendida a las 4 h, sin resolver
+				new TiemposCaso(registro, registro.plusHours(4), null, 0),
+				// Sin atender
+				new TiemposCaso(registro, null, null, 0)));
+
+		GestionKpisResponse kpis = dashboardService.gestion(filtro);
+
+		assertEquals(LocalDate.of(2026, 10, 18), kpis.desde());
+		assertEquals(5, kpis.pendientesAhora());
+		assertEquals(2, kpis.registradasSinAtender());
+		assertEquals(3, kpis.enAtencion());
+		assertEquals(1, kpis.resueltasSinCerrar());
+		assertEquals(4, kpis.cerradasEnPeriodo());
+		assertEquals(1, kpis.reaperturasEnPeriodo());
+		// Atención: 1, 2 y 4 h → mediana 2 (impar)
+		assertEquals(2.0, kpis.medianaHorasPrimeraAtencion());
+		// Resolución: 10 y 30 h → mediana 20 (par), promedio 20
+		assertEquals(20.0, kpis.medianaHorasResolucion());
+		assertEquals(20.0, kpis.promedioHorasResolucion());
+		// 1 reabierta de 2 resueltas
+		assertEquals(0.5, kpis.tasaReapertura());
+		assertEquals(List.of("MENOS_24H", "DE_1_A_3_DIAS", "DE_3_A_7_DIAS", "MAS_7_DIAS"),
+				kpis.antiguedadPendientes().stream().map(GestionKpisResponse.TramoAntiguedad::tramo).toList());
+		assertEquals(List.of(1L, 2L, 0L, 2L),
+				kpis.antiguedadPendientes().stream().map(GestionKpisResponse.TramoAntiguedad::total).toList());
+	}
+
+	@Test
+	void gestionSinCasosDejaLosTiemposYLaTasaEnNull() {
+		IncidenciaFiltro filtro = filtro(Periodo.HOY);
+		when(incidenciaDao.fotoActual(eq(filtro), any())).thenReturn(new FotoGestion(0, 0, 0, 0, 0, 0, 0));
+		when(incidenciaDao.eventosEnRango(any(), eq(filtro))).thenReturn(new EventosGestion(0, 0));
+		when(incidenciaDao.tiemposDeCasos(any(), eq(filtro))).thenReturn(List.of());
+
+		GestionKpisResponse kpis = dashboardService.gestion(filtro);
+
+		assertEquals(0, kpis.pendientesAhora());
+		assertNull(kpis.medianaHorasPrimeraAtencion());
+		assertNull(kpis.medianaHorasResolucion());
+		assertNull(kpis.promedioHorasResolucion());
+		assertNull(kpis.tasaReapertura());
+	}
+
+	@Test
+	void gestionIgnoraElFiltroDeEstadoPeroPasaElRestoAlDao() {
+		// El DAO recibe el mismo filtro y no aplica "estado": lo verifica GestionEstadisticasDaoTest
+		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.HOY, null, null, 2, null, null, EstadoAtencion.CERRADA);
+		when(incidenciaDao.fotoActual(eq(filtro), any())).thenReturn(new FotoGestion(1, 0, 0, 1, 0, 0, 0));
+		when(incidenciaDao.eventosEnRango(any(), eq(filtro))).thenReturn(new EventosGestion(0, 0));
+		when(incidenciaDao.tiemposDeCasos(any(), eq(filtro))).thenReturn(List.of());
+
+		assertEquals(1, dashboardService.gestion(filtro).registradasSinAtender());
+	}
+
+	@Test
+	void medianaDeValoresParesImparesYRedondeo() {
+		assertNull(DashboardServiceImpl.mediana(List.of()));
+		assertEquals(5.0, DashboardServiceImpl.mediana(List.of(5.0)));
+		assertEquals(3.0, DashboardServiceImpl.mediana(List.of(9.0, 1.0, 3.0)));
+		assertEquals(2.5, DashboardServiceImpl.mediana(List.of(4.0, 1.0, 2.0, 3.0)));
+		assertEquals(0.33, DashboardServiceImpl.mediana(List.of(1.0 / 3)));
 	}
 
 	private static IncidenciaFiltro personalizado(String desde, String hasta) {
 		return new IncidenciaFiltro(Periodo.PERSONALIZADO, LocalDate.parse(desde), LocalDate.parse(hasta), null, null,
-				null);
+				null, null);
 	}
 
 	private static NivelGravedad nivel(int id, String nombre, int orden, boolean activo) {

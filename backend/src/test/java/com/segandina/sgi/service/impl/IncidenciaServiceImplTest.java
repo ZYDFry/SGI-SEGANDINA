@@ -33,6 +33,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.segandina.sgi.config.IncidenciaProperties;
 import com.segandina.sgi.config.RelojConfig;
 import com.segandina.sgi.dao.IncidenciaDao;
+import com.segandina.sgi.dao.IncidenciaEstadoDao;
 import com.segandina.sgi.dao.NivelGravedadDao;
 import com.segandina.sgi.dao.TipoEventoDao;
 import com.segandina.sgi.dao.UsuarioDao;
@@ -48,6 +49,7 @@ import com.segandina.sgi.exception.CredencialesInvalidasException;
 import com.segandina.sgi.exception.RecursoNoEncontradoException;
 import com.segandina.sgi.exception.ReglaNegocioException;
 import com.segandina.sgi.model.AccionAuditoria;
+import com.segandina.sgi.model.EstadoAtencion;
 import com.segandina.sgi.model.Incidencia;
 import com.segandina.sgi.model.NivelGravedad;
 import com.segandina.sgi.model.Rol;
@@ -94,8 +96,9 @@ class IncidenciaServiceImplTest {
 		nivelGravedadDao = mock(NivelGravedadDao.class);
 		auditoriaService = mock(AuditoriaService.class);
 		Clock reloj = Clock.fixed(Instant.from(AHORA), RelojConfig.ZONA_LIMA);
-		incidenciaService = new IncidenciaServiceImpl(incidenciaDao, usuarioDao, zonaDao, tipoEventoDao,
-				nivelGravedadDao, auditoriaService, reloj, new IncidenciaProperties(Duration.ofMinutes(15)));
+		incidenciaService = new IncidenciaServiceImpl(incidenciaDao, mock(IncidenciaEstadoDao.class), usuarioDao,
+				zonaDao, tipoEventoDao, nivelGravedadDao, auditoriaService, reloj,
+				new IncidenciaProperties(Duration.ofMinutes(15)));
 
 		usuario = new Usuario();
 		usuario.setIdUsuario(ID_USUARIO);
@@ -360,7 +363,7 @@ class IncidenciaServiceImplTest {
 				.thenAnswer(invocacion -> new PageImpl<>(List.of(incidencia), invocacion.getArgument(1), 1));
 
 		Page<IncidenciaHistorialResponse> pagina = incidenciaService.buscar(
-				new IncidenciaFiltro(Periodo.HOY, null, null, ID_ZONA, null, null), -3, 500);
+				new IncidenciaFiltro(Periodo.HOY, null, null, ID_ZONA, null, null, null), -3, 500);
 
 		assertEquals(0, pageable.getValue().getPageNumber());
 		assertEquals(IncidenciaService.TAMANO_MAXIMO, pageable.getValue().getPageSize());
@@ -375,7 +378,7 @@ class IncidenciaServiceImplTest {
 	@Test
 	void historialConRangoInvalidoNoConsultaLaBd() {
 		IncidenciaFiltro invertido = new IncidenciaFiltro(Periodo.PERSONALIZADO, LocalDate.of(2026, 10, 10),
-				LocalDate.of(2026, 10, 1), null, null, null);
+				LocalDate.of(2026, 10, 1), null, null, null, null);
 
 		assertThrows(ReglaNegocioException.class, () -> incidenciaService.buscar(invertido, 0, 20));
 		verifyNoInteractions(incidenciaDao);
@@ -433,6 +436,37 @@ class IncidenciaServiceImplTest {
 
 		assertEquals(AHORA.plusMinutes(10), filas.get(0).editableHasta());
 		assertNull(filas.get(1).editableHasta());
+		assertEquals("REGISTRADA", filas.get(0).estadoAtencion().codigo());
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void misIncidenciasEnGestionNoSonEditablesAunqueSigaElPlazo() {
+		Incidencia enAtencion = guardadaHace(Duration.ofMinutes(5));
+		ReflectionTestUtils.setField(enAtencion, "estadoAtencion", EstadoAtencion.EN_ATENCION);
+		when(incidenciaDao.findAll(any(Specification.class), any(Pageable.class)))
+				.thenAnswer(invocacion -> new PageImpl<>(List.of(enAtencion), invocacion.getArgument(1), 1));
+
+		MiIncidenciaResponse fila = incidenciaService.buscarPropias(
+				new PeriodoFiltro(Periodo.HOY, null, null), ID_USUARIO, 0, 20).getContent().get(0);
+
+		assertNull(fila.editableHasta());
+		assertEquals("En atención", fila.estadoAtencion().nombre());
+	}
+
+	@Test
+	void corregirUnaIncidenciaEnGestionSeRechazaAunqueSigaElPlazo() {
+		Incidencia incidencia = guardadaHace(Duration.ofMinutes(5));
+		ReflectionTestUtils.setField(incidencia, "estadoAtencion", EstadoAtencion.EN_ATENCION);
+
+		ReglaNegocioException ex = assertThrows(ReglaNegocioException.class, () -> incidenciaService.corregir(100L,
+				new IncidenciaRequest(ID_ZONA, ID_OTRO, ID_NIVEL, "Persona sospechosa forzando la puerta", null),
+				ID_USUARIO));
+
+		assertEquals(IncidenciaService.INCIDENCIA_EN_GESTION, ex.getMessage());
+		assertEquals(robo, incidencia.getTipoEvento());
+		verify(incidenciaDao, never()).save(any(Incidencia.class));
+		verifyNoInteractions(auditoriaService);
 	}
 
 	// --- Corrección por el autor (RF-03) ---
@@ -522,7 +556,7 @@ class IncidenciaServiceImplTest {
 
 	@Test
 	void incidenciaInexistenteResponde404() {
-		when(incidenciaDao.findById(999L)).thenReturn(Optional.empty());
+		when(incidenciaDao.findParaGestion(999L)).thenReturn(Optional.empty());
 
 		assertThrows(RecursoNoEncontradoException.class, () -> incidenciaService.corregir(999L,
 				new IncidenciaRequest(ID_ZONA, ID_ROBO, ID_NIVEL, DESCRIPCION, null), ID_USUARIO));
@@ -624,7 +658,8 @@ class IncidenciaServiceImplTest {
 		incidencia.setUsuario(usuario);
 		// fecha_registro la asigna la BD: la entidad no tiene setter
 		ReflectionTestUtils.setField(incidencia, "fechaRegistro", AHORA.minus(antiguedad));
-		when(incidenciaDao.findById(100L)).thenReturn(Optional.of(incidencia));
+		ReflectionTestUtils.setField(incidencia, "estadoAtencion", EstadoAtencion.REGISTRADA);
+		when(incidenciaDao.findParaGestion(100L)).thenReturn(Optional.of(incidencia));
 		return incidencia;
 	}
 

@@ -2,6 +2,7 @@ package com.segandina.sgi.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,9 +27,11 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.segandina.sgi.config.RelojConfig;
 import com.segandina.sgi.dao.IncidenciaDao;
+import com.segandina.sgi.dao.IncidenciaEstadoDao;
 import com.segandina.sgi.dao.UsuarioDao;
 import com.segandina.sgi.dto.request.IncidenciaFiltro;
 import com.segandina.sgi.dto.request.Periodo;
@@ -37,8 +40,11 @@ import com.segandina.sgi.exception.CredencialesInvalidasException;
 import com.segandina.sgi.exception.ReglaNegocioException;
 import com.segandina.sgi.export.DatosReporte;
 import com.segandina.sgi.export.ExportadorReporte;
+import com.segandina.sgi.export.FilaReporte;
 import com.segandina.sgi.export.FormatoReporte;
 import com.segandina.sgi.model.AccionAuditoria;
+import com.segandina.sgi.model.EstadoAtencion;
+import com.segandina.sgi.model.ResultadoResolucion;
 import com.segandina.sgi.model.Incidencia;
 import com.segandina.sgi.model.NivelGravedad;
 import com.segandina.sgi.model.TipoEvento;
@@ -60,6 +66,7 @@ class ReporteServiceImplTest {
 	private static final byte[] PDF = { 4, 5 };
 
 	private IncidenciaDao incidenciaDao;
+	private IncidenciaEstadoDao incidenciaEstadoDao;
 	private AuditoriaService auditoriaService;
 	private ExportadorReporte excel;
 	private ExportadorReporte pdf;
@@ -69,12 +76,13 @@ class ReporteServiceImplTest {
 	@BeforeEach
 	void preparar() {
 		incidenciaDao = mock(IncidenciaDao.class);
+		incidenciaEstadoDao = mock(IncidenciaEstadoDao.class);
 		UsuarioDao usuarioDao = mock(UsuarioDao.class);
 		auditoriaService = mock(AuditoriaService.class);
 		excel = exportador(FormatoReporte.EXCEL, EXCEL);
 		pdf = exportador(FormatoReporte.PDF, PDF);
 		Clock reloj = Clock.fixed(Instant.from(AHORA), RelojConfig.ZONA_LIMA);
-		reporteService = new ReporteServiceImpl(incidenciaDao, usuarioDao, auditoriaService, reloj,
+		reporteService = new ReporteServiceImpl(incidenciaDao, incidenciaEstadoDao, usuarioDao, auditoriaService, reloj,
 				List.of(excel, pdf));
 
 		supervisor = new Usuario();
@@ -102,14 +110,14 @@ class ReporteServiceImplTest {
 		assertEquals(LocalDate.of(2026, 10, 24), datos.rango().hasta());
 		assertEquals(AHORA, datos.generadoEn());
 		assertEquals(1, datos.filas().size());
-		assertEquals(50L, datos.filas().get(0).idIncidencia());
+		assertEquals(50L, datos.filas().get(0).incidencia().idIncidencia());
 	}
 
 	@Test
 	void pdfAuditaLosFiltrosUsados() {
 		when(incidenciaDao.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
 		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.PERSONALIZADO, LocalDate.of(2026, 10, 1),
-				LocalDate.of(2026, 10, 15), 2, null, (short) 4);
+				LocalDate.of(2026, 10, 15), 2, null, (short) 4, EstadoAtencion.CERRADA);
 
 		ArchivoReporte archivo = reporteService.exportar(FormatoReporte.PDF, filtro, ID_USUARIO);
 
@@ -127,14 +135,44 @@ class ReporteServiceImplTest {
 		esperado.put("idZona", 2);
 		esperado.put("idNivelGravedad", null);
 		esperado.put("idTipoEvento", (short) 4);
+		esperado.put("estado", "CERRADA");
 		esperado.put("totalRegistros", 0);
 		assertEquals(esperado, detalle.getValue());
 	}
 
 	@Test
+	void cadaFilaLlevaLaUltimaResolucionSoloSiElCasoSigueResueltoOCerrado() {
+		Incidencia resuelta = incidencia(50L, EstadoAtencion.RESUELTA);
+		Incidencia reabierta = incidencia(51L, EstadoAtencion.EN_ATENCION);
+		when(incidenciaDao.findAll(any(Specification.class), eq(IncidenciaDao.ORDEN_HISTORIAL)))
+				.thenReturn(List.of(resuelta, reabierta));
+		OffsetDateTime primera = AHORA.minusHours(1);
+		OffsetDateTime segunda = AHORA.minusMinutes(10);
+		// Orden cronológico: la última resolución de la 50 es la segunda
+		when(incidenciaEstadoDao.buscarResoluciones(List.of(50L))).thenReturn(List.of(
+				new Object[] { 50L, primera, ResultadoResolucion.FALSA_ALARMA },
+				new Object[] { 50L, segunda, ResultadoResolucion.ATENDIDA }));
+
+		reporteService.exportar(FormatoReporte.EXCEL, sinFiltros(), ID_USUARIO);
+
+		// La reabierta (pendiente) ni se consulta: su resolución anterior ya no vale
+		verify(incidenciaEstadoDao).buscarResoluciones(List.of(50L));
+		DatosReporte datos = capturarDatos(excel);
+		FilaReporte fila50 = datos.filas().get(0);
+		assertEquals("Resuelta", fila50.incidencia().estadoAtencion().nombre());
+		assertEquals(segunda, fila50.fechaResolucion());
+		assertEquals(ResultadoResolucion.ATENDIDA, fila50.resultado());
+		FilaReporte fila51 = datos.filas().get(1);
+		assertEquals("En atención", fila51.incidencia().estadoAtencion().nombre());
+		assertNull(fila51.fechaResolucion());
+		assertNull(fila51.resultado());
+		assertNull(datos.estado());
+	}
+
+	@Test
 	void rangoInvalidoNoGeneraNiAudita() {
 		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.PERSONALIZADO, LocalDate.of(2026, 10, 10),
-				LocalDate.of(2026, 10, 1), null, null, null);
+				LocalDate.of(2026, 10, 1), null, null, null, null);
 
 		assertThrows(ReglaNegocioException.class,
 				() -> reporteService.exportar(FormatoReporte.EXCEL, filtro, ID_USUARIO));
@@ -170,12 +208,12 @@ class ReporteServiceImplTest {
 	void dosExportadoresDelMismoFormatoSonUnError() {
 		ExportadorReporte otroExcel = exportador(FormatoReporte.EXCEL, EXCEL);
 
-		assertThrows(IllegalStateException.class, () -> new ReporteServiceImpl(incidenciaDao, mock(UsuarioDao.class),
-				auditoriaService, Clock.systemUTC(), List.of(excel, otroExcel)));
+		assertThrows(IllegalStateException.class, () -> new ReporteServiceImpl(incidenciaDao, incidenciaEstadoDao,
+				mock(UsuarioDao.class), auditoriaService, Clock.systemUTC(), List.of(excel, otroExcel)));
 	}
 
 	private static IncidenciaFiltro sinFiltros() {
-		return new IncidenciaFiltro(null, null, null, null, null, null);
+		return new IncidenciaFiltro(null, null, null, null, null, null, null);
 	}
 
 	private static ExportadorReporte exportador(FormatoReporte formato, byte[] contenido) {
@@ -189,6 +227,14 @@ class ReporteServiceImplTest {
 		ArgumentCaptor<DatosReporte> datos = ArgumentCaptor.forClass(DatosReporte.class);
 		verify(exportador).exportar(datos.capture());
 		return datos.getValue();
+	}
+
+	private static Incidencia incidencia(long id, EstadoAtencion estado) {
+		Incidencia incidencia = incidencia();
+		incidencia.setIdIncidencia(id);
+		// estado_atencion lo mantiene un trigger: la entidad no tiene setter
+		ReflectionTestUtils.setField(incidencia, "estadoAtencion", estado);
+		return incidencia;
 	}
 
 	private static Incidencia incidencia() {

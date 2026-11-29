@@ -20,7 +20,10 @@ public interface ReporteService {
 	 * orden) y audita {@code EXPORTAR_REPORTE} con los filtros usados en la misma transacción.
 	 *
 	 * @param formato   formato del archivo
-	 * @param filtro    periodo o fechas, zona, nivel y tipo (todos opcionales)
+	 * Cada fila lleva el estado actual y, si el caso está resuelto o cerrado, la fecha y el resultado de su última
+	 * resolución (RF-10).
+	 *
+	 * @param filtro    periodo o fechas, zona, nivel, tipo y estado (todos opcionales)
 	 * @param idUsuario id del usuario, tomado del token
 	 * @return el archivo, con nombre {@code incidencias_AAAA-MM-DD.<ext>}
 	 * @throws com.segandina.sgi.exception.CredencialesInvalidasException si el usuario no existe o está inactivo

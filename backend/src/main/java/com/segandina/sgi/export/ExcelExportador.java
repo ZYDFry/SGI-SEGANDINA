@@ -27,8 +27,8 @@ public class ExcelExportador implements ExportadorReporte {
 	/** Nombre de la única hoja del libro. */
 	public static final String NOMBRE_HOJA = "Incidencias";
 
-	// Ancho de cada columna en caracteres, en el orden de ColumnasReporte.ENCABEZADOS
-	private static final int[] ANCHOS = { 8, 18, 28, 22, 12, 40, 70 };
+	// Ancho de cada columna en caracteres, en el orden de ColumnasReporte.ENCABEZADOS_EXCEL
+	private static final int[] ANCHOS = { 8, 18, 28, 22, 12, 14, 20, 16, 40, 70 };
 
 	@Override
 	public FormatoReporte formato() {
@@ -50,20 +50,29 @@ public class ExcelExportador implements ExportadorReporte {
 			estiloDescripcion.cloneStyleFrom(estiloTexto);
 			estiloDescripcion.setWrapText(true);
 
-			List<IncidenciaHistorialResponse> filas = datos.filas();
+			List<FilaReporte> filas = datos.filas();
 			for (int i = 0; i < filas.size(); i++) {
-				IncidenciaHistorialResponse fila = filas.get(i);
+				FilaReporte filaReporte = filas.get(i);
+				IncidenciaHistorialResponse fila = filaReporte.incidencia();
 				Row row = hoja.createRow(i + 1);
 				celda(row, 0, estiloTexto).setCellValue(fila.idIncidencia());
 				celda(row, 1, estiloFecha).setCellValue(ColumnasReporte.enLima(fila.fechaHora()));
 				celda(row, 2, estiloTexto).setCellValue(fila.zona().nombreZona());
 				celda(row, 3, estiloTexto).setCellValue(fila.tipoEvento().nombreTipoEvento());
 				celda(row, 4, estiloTexto).setCellValue(fila.nivelGravedad().nombreNivel());
-				celda(row, 5, estiloTexto).setCellValue(ColumnasReporte.registrador(fila));
-				celda(row, 6, estiloDescripcion).setCellValue(fila.descripcion());
+				celda(row, 5, estiloTexto).setCellValue(ColumnasReporte.estado(fila));
+				// Sin resolución vigente la celda queda vacía (no "0" ni una fecha falsa)
+				if (filaReporte.fechaResolucion() != null) {
+					celda(row, 6, estiloFecha).setCellValue(ColumnasReporte.enLima(filaReporte.fechaResolucion()));
+				} else {
+					celda(row, 6, estiloTexto).setBlank();
+				}
+				celda(row, 7, estiloTexto).setCellValue(ColumnasReporte.resultado(filaReporte));
+				celda(row, 8, estiloTexto).setCellValue(ColumnasReporte.registrador(fila));
+				celda(row, 9, estiloDescripcion).setCellValue(fila.descripcion());
 			}
 
-			int ultimaColumna = ColumnasReporte.ENCABEZADOS.size() - 1;
+			int ultimaColumna = ColumnasReporte.ENCABEZADOS_EXCEL.size() - 1;
 			hoja.setAutoFilter(new CellRangeAddress(0, Math.max(filas.size(), 1), 0, ultimaColumna));
 			hoja.createFreezePane(0, 1);
 			for (int c = 0; c <= ultimaColumna; c++) {
@@ -83,8 +92,8 @@ public class ExcelExportador implements ExportadorReporte {
 		CellStyle estilo = libro.createCellStyle();
 		estilo.setFont(negrita);
 		Row encabezados = hoja.createRow(0);
-		for (int c = 0; c < ColumnasReporte.ENCABEZADOS.size(); c++) {
-			celda(encabezados, c, estilo).setCellValue(ColumnasReporte.ENCABEZADOS.get(c));
+		for (int c = 0; c < ColumnasReporte.ENCABEZADOS_EXCEL.size(); c++) {
+			celda(encabezados, c, estilo).setCellValue(ColumnasReporte.ENCABEZADOS_EXCEL.get(c));
 		}
 	}
 

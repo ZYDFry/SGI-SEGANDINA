@@ -7,6 +7,7 @@ import com.segandina.sgi.dto.request.IncidenciaFiltro;
 import com.segandina.sgi.dto.response.CargaZonaResponse;
 import com.segandina.sgi.dto.response.ConteoResponse;
 import com.segandina.sgi.dto.response.DespliegueZonaResponse;
+import com.segandina.sgi.dto.response.GestionKpisResponse;
 import com.segandina.sgi.dto.response.KpisResponse;
 import com.segandina.sgi.dto.response.SerieTiempoResponse;
 
@@ -70,5 +71,17 @@ public interface DashboardService {
 	 * @return una fila por zona
 	 */
 	List<CargaZonaResponse> cargaPorZona(IncidenciaFiltro filtro);
+
+	/**
+	 * Indicadores de la gestión del caso (RF-10), calculados desde el historial de estados. La foto actual (casos por
+	 * estado y antigüedad de los pendientes) usa todas las incidencias que cumplen zona, nivel y tipo, sin periodo;
+	 * los cierres y reaperturas cuentan los cambios hechos en el rango; los tiempos y la tasa de reapertura miden las
+	 * incidencias ocurridas en el rango. El filtro {@code estado} no se aplica: estos indicadores ya son el desglose
+	 * por estado, y el volumen de incidencias de los otros endpoints nunca depende de la gestión.
+	 *
+	 * @param filtro periodo o fechas, zona, nivel y tipo
+	 * @return los indicadores
+	 */
+	GestionKpisResponse gestion(IncidenciaFiltro filtro);
 
 }

@@ -12,6 +12,7 @@ import com.segandina.sgi.dto.request.IncidenciaFiltro;
 import com.segandina.sgi.dto.response.CargaZonaResponse;
 import com.segandina.sgi.dto.response.ConteoResponse;
 import com.segandina.sgi.dto.response.DespliegueZonaResponse;
+import com.segandina.sgi.dto.response.GestionKpisResponse;
 import com.segandina.sgi.dto.response.KpisResponse;
 import com.segandina.sgi.dto.response.SerieTiempoResponse;
 import com.segandina.sgi.service.DashboardService;
@@ -21,8 +22,10 @@ import com.segandina.sgi.service.DashboardService;
  * Supervisor.
  * <p>
  * Todos menos {@code /despliegue} aceptan los mismos query params que el historial: {@code periodo},
- * {@code desde}, {@code hasta}, {@code idZona}, {@code idNivelGravedad} e {@code idTipoEvento}; responden 400
- * si el periodo o las fechas no son válidos.
+ * {@code desde}, {@code hasta}, {@code idZona}, {@code idNivelGravedad}, {@code idTipoEvento} y {@code estado}
+ * (estado de atención actual, RF-10; {@code /gestion} lo ignora); responden 400 si el periodo, las fechas o el
+ * estado no son válidos. Sin {@code estado}, el volumen cuenta todas las incidencias: gestionar un caso nunca lo
+ * cambia.
  */
 @RestController
 @RequestMapping("/api/dashboard")
@@ -101,6 +104,19 @@ public class DashboardController {
 	@GetMapping("/carga-por-zona")
 	public List<CargaZonaResponse> cargaPorZona(IncidenciaFiltro filtro) {
 		return dashboardService.cargaPorZona(filtro);
+	}
+
+	/**
+	 * Indicadores de la gestión del caso (RF-10): pendientes ahora y por antigüedad, cierres y reaperturas del
+	 * periodo, medianas y promedio de horas hasta la atención y la resolución, y tasa de reapertura. Ignora el filtro
+	 * {@code estado}.
+	 *
+	 * @param filtro filtros tomados de los query params
+	 * @return 200 con los indicadores
+	 */
+	@GetMapping("/gestion")
+	public GestionKpisResponse gestion(IncidenciaFiltro filtro) {
+		return dashboardService.gestion(filtro);
 	}
 
 }

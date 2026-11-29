@@ -16,10 +16,11 @@ import com.segandina.sgi.model.Usuario;
  * @param tipoEvento    tipo de evento
  * @param nivelGravedad nivel de gravedad
  * @param usuario       usuario que la registró
+ * @param estadoAtencion estado actual del caso (RF-10)
  */
 public record IncidenciaHistorialResponse(Long idIncidencia, OffsetDateTime fechaHora, OffsetDateTime fechaRegistro,
 		String descripcion, ZonaResponse zona, TipoEventoResponse tipoEvento, NivelGravedadResponse nivelGravedad,
-		Registrador usuario) {
+		Registrador usuario, EstadoAtencionResponse estadoAtencion) {
 
 	/**
 	 * Usuario que registró la incidencia.
@@ -62,7 +63,8 @@ public record IncidenciaHistorialResponse(Long idIncidencia, OffsetDateTime fech
 				ZonaResponse.desde(incidencia.getZona()),
 				TipoEventoResponse.desde(incidencia.getTipoEvento()),
 				NivelGravedadResponse.desde(incidencia.getNivelGravedad()),
-				Registrador.desde(incidencia.getUsuario()));
+				Registrador.desde(incidencia.getUsuario()),
+				EstadoAtencionResponse.desde(incidencia.getEstadoAtencion()));
 	}
 
 }

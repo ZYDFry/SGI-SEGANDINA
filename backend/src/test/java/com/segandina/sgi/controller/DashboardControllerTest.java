@@ -33,12 +33,15 @@ import com.segandina.sgi.dto.response.CargaZonaResponse;
 import com.segandina.sgi.dto.response.MiIncidenciaResponse;
 import com.segandina.sgi.dto.response.CatalogosFiltroResponse;
 import com.segandina.sgi.dto.response.DespliegueZonaResponse;
+import com.segandina.sgi.dto.response.EstadoAtencionResponse;
+import com.segandina.sgi.dto.response.GestionKpisResponse;
 import com.segandina.sgi.dto.response.KpisResponse;
 import com.segandina.sgi.dto.response.SerieTiempoResponse;
 import com.segandina.sgi.dto.response.VigilanteZonaResponse;
 import com.segandina.sgi.dto.response.ZonaResponse;
 import com.segandina.sgi.exception.RecursoNoEncontradoException;
 import com.segandina.sgi.exception.ReglaNegocioException;
+import com.segandina.sgi.model.EstadoAtencion;
 import com.segandina.sgi.model.Rol;
 import com.segandina.sgi.model.Usuario;
 import com.segandina.sgi.service.CatalogoService;
@@ -82,7 +85,7 @@ class DashboardControllerTest {
 
 	@Test
 	void kpisPasanLosFiltrosAlServicio() throws Exception {
-		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.HOY, null, null, 1, (short) 3, null);
+		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.HOY, null, null, 1, (short) 3, null, null);
 		when(dashboardService.kpis(filtro)).thenReturn(new KpisResponse(HOY, HOY, 2, 2,
 				HOY.minusDays(1), HOY.minusDays(1), 4,
 				List.of(new KpisResponse.ConteoGravedad((short) 3, "Alta", (short) 3, 2))));
@@ -100,7 +103,7 @@ class DashboardControllerTest {
 	@Test
 	void seriePorTiempoAceptaFechasPersonalizadasYAgrupacion() throws Exception {
 		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.PERSONALIZADO, LocalDate.of(2026, 10, 1), HOY, null,
-				null, null);
+				null, null, null);
 		when(dashboardService.incidenciasPorTiempo(filtro, Agrupacion.SEMANA)).thenReturn(new SerieTiempoResponse(
 				Agrupacion.SEMANA, filtro.desde(), HOY,
 				List.of(new SerieTiempoResponse.Punto(filtro.desde(), LocalDate.of(2026, 10, 4), 0))));
@@ -125,7 +128,7 @@ class DashboardControllerTest {
 
 	@Test
 	void historialPasaFiltrosYPaginacion() throws Exception {
-		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.MES_ACTUAL, null, null, null, null, (short) 1);
+		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.MES_ACTUAL, null, null, null, null, (short) 1, null);
 		when(incidenciaService.buscar(filtro, 1, 10)).thenReturn(new PageImpl<>(List.of(), PageRequest.of(1, 10), 10));
 
 		mockMvc.perform(get("/api/incidencias").param("periodo", "MES_ACTUAL").param("idTipoEvento", "1")
@@ -148,7 +151,8 @@ class DashboardControllerTest {
 	@Test
 	void misIncidenciasUsaElUsuarioDelTokenYElPeriodo() throws Exception {
 		PeriodoFiltro filtro = new PeriodoFiltro(Periodo.ULTIMOS_7_DIAS, null, null);
-		MiIncidenciaResponse fila = new MiIncidenciaResponse(5L, null, null, "Puerta forzada", null, null, null, null);
+		MiIncidenciaResponse fila = new MiIncidenciaResponse(5L, null, null, "Puerta forzada", null, null, null, null,
+				EstadoAtencionResponse.desde(EstadoAtencion.EN_ATENCION));
 		when(incidenciaService.buscarPropias(filtro, 1L, 0, 20))
 				.thenReturn(new PageImpl<>(List.of(fila), PageRequest.of(0, 20), 1));
 
@@ -158,6 +162,7 @@ class DashboardControllerTest {
 				.andExpect(jsonPath("$.contenido[0].idIncidencia").value(5))
 				.andExpect(jsonPath("$.contenido[0].editableHasta").isEmpty())
 				.andExpect(jsonPath("$.contenido[0].usuario").doesNotExist())
+				.andExpect(jsonPath("$.contenido[0].estadoAtencion.codigo").value("EN_ATENCION"))
 				.andExpect(jsonPath("$.totalElementos").value(1));
 		verify(incidenciaService).buscarPropias(eq(filtro), eq(1L), eq(0), eq(20));
 	}
@@ -239,7 +244,7 @@ class DashboardControllerTest {
 
 	@Test
 	void cargaPorZonaPasaLosFiltrosYDevuelveLaRelacion() throws Exception {
-		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.ULTIMOS_7_DIAS, null, null, null, null, (short) 2);
+		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.ULTIMOS_7_DIAS, null, null, null, null, (short) 2, null);
 		when(dashboardService.cargaPorZona(filtro)).thenReturn(List.of(
 				CargaZonaResponse.de(2, "Almacén Callao", 5, 0), CargaZonaResponse.de(1, "Sede Miraflores", 7, 2)));
 
@@ -300,6 +305,65 @@ class DashboardControllerTest {
 		mockMvc.perform(get("/api/catalogos/filtros").header("Authorization", bearer("Supervisor")))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.zonas[0].estadoActivo").value(false));
+	}
+
+	// --- Gestión del caso (RF-10) ---
+
+	@Test
+	void gestionPasaLosFiltrosYDevuelveLosIndicadores() throws Exception {
+		IncidenciaFiltro filtro = new IncidenciaFiltro(Periodo.ULTIMOS_7_DIAS, null, null, 1, null, null, null);
+		when(dashboardService.gestion(filtro)).thenReturn(new GestionKpisResponse(HOY.minusDays(6), HOY, 5, 2, 3, 1,
+				4, 1, 1.5, 20.25, 30.0, 0.25, List.of(
+						new GestionKpisResponse.TramoAntiguedad("MENOS_24H", "Menos de 24 h", 2),
+						new GestionKpisResponse.TramoAntiguedad("DE_1_A_3_DIAS", "1 a 3 días", 1),
+						new GestionKpisResponse.TramoAntiguedad("DE_3_A_7_DIAS", "3 a 7 días", 1),
+						new GestionKpisResponse.TramoAntiguedad("MAS_7_DIAS", "Más de 7 días", 1))));
+
+		mockMvc.perform(get("/api/dashboard/gestion").param("periodo", "ULTIMOS_7_DIAS").param("idZona", "1")
+				.header("Authorization", bearer("Administrador")))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.pendientesAhora").value(5))
+				.andExpect(jsonPath("$.registradasSinAtender").value(2))
+				.andExpect(jsonPath("$.medianaHorasResolucion").value(20.25))
+				.andExpect(jsonPath("$.tasaReapertura").value(0.25))
+				.andExpect(jsonPath("$.antiguedadPendientes.length()").value(4))
+				.andExpect(jsonPath("$.antiguedadPendientes[3].tramo").value("MAS_7_DIAS"));
+	}
+
+	@Test
+	void dashboardYCargaRecibenElFiltroDeEstado() throws Exception {
+		IncidenciaFiltro filtro = new IncidenciaFiltro(null, null, null, null, null, null, EstadoAtencion.CERRADA);
+		when(dashboardService.incidenciasPorZona(filtro)).thenReturn(List.of());
+
+		mockMvc.perform(get("/api/dashboard/incidencias-por-zona").param("estado", "CERRADA")
+				.header("Authorization", bearer("Supervisor")))
+				.andExpect(status().isOk());
+		mockMvc.perform(get("/api/dashboard/kpis").param("estado", "EN_REVISION")
+				.header("Authorization", bearer("Supervisor")))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.detalles[0]").value("estado: valor no válido 'EN_REVISION'"));
+	}
+
+	@Test
+	void vigilanteNoVeLosIndicadoresDeGestion() throws Exception {
+		mockMvc.perform(get("/api/dashboard/gestion").header("Authorization", bearer("Vigilante")))
+				.andExpect(status().isForbidden());
+		verifyNoInteractions(dashboardService);
+	}
+
+	@Test
+	void cualquierRolVeElCatalogoDeEstados() throws Exception {
+		when(catalogoService.listarEstadosAtencion()).thenReturn(EstadoAtencionResponse.todos());
+
+		for (String rol : new String[] { "Administrador", "Supervisor", "Vigilante" }) {
+			mockMvc.perform(get("/api/catalogos/estados-atencion").header("Authorization", bearer(rol)))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.length()").value(4))
+					.andExpect(jsonPath("$[0].codigo").value("REGISTRADA"))
+					.andExpect(jsonPath("$[1].nombre").value("En atención"))
+					.andExpect(jsonPath("$[3].pendiente").value(false));
+		}
+		mockMvc.perform(get("/api/catalogos/estados-atencion")).andExpect(status().isUnauthorized());
 	}
 
 	private String bearer(String nombreRol) {
