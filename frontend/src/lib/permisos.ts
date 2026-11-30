@@ -4,7 +4,7 @@
 
 import type { Rol } from "./tipos";
 
-/** Estado de una acción para un rol. */
+/** Estado de una acción para un rol ("planificado": la función aún no existe; hoy ninguna fila lo usa). */
 export type Permiso = "si" | "no" | "condicion" | "planificado";
 
 export interface Celda {
@@ -37,7 +37,6 @@ export const ETIQUETAS_PERMISO: Record<Permiso, string> = {
 
 const SI: Celda = { permiso: "si" };
 const NO: Celda = { permiso: "no" };
-const PLANIFICADO: Celda = { permiso: "planificado" };
 const con = (nota: string): Celda => ({ permiso: "condicion", nota });
 
 /** Fila con el mismo valor para los tres roles. */
@@ -110,7 +109,25 @@ export const MATRIZ_PERMISOS: ModuloPermisos[] = [
   {
     modulo: "Gestión de casos",
     acciones: [
-      { accion: "Seguimiento y cierre de casos a partir de incidencias", celdas: todos(PLANIFICADO) },
+      {
+        accion: "Ver el detalle de un caso con su historial de estados",
+        api: "GET /api/incidencias/{id}",
+        celdas: { Administrador: SI, Supervisor: SI, Vigilante: con("Solo las que registró, sin acciones") },
+      },
+      {
+        accion: "Cambiar el estado del caso: atender, resolver, cerrar y reabrir",
+        api: "POST /api/incidencias/{id}/estados",
+        celdas: {
+          Administrador: con("Solo las transiciones permitidas desde el estado actual, con comentario"),
+          Supervisor: con("Solo las transiciones permitidas desde el estado actual, con comentario"),
+          Vigilante: NO,
+        },
+      },
+      {
+        accion: "Ver los indicadores de atención de casos",
+        api: "GET /api/dashboard/gestion",
+        celdas: { Administrador: SI, Supervisor: SI, Vigilante: NO },
+      },
     ],
   },
   {
@@ -187,3 +204,8 @@ export const MATRIZ_PERMISOS: ModuloPermisos[] = [
     ],
   },
 ];
+
+/** Permisos que aparecen en la matriz (la leyenda muestra solo estos). */
+export const PERMISOS_USADOS: ReadonlySet<Permiso> = new Set(
+  MATRIZ_PERMISOS.flatMap((m) => m.acciones.flatMap((a) => Object.values(a.celdas).map((c) => c.permiso))),
+);

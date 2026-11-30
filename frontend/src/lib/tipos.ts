@@ -135,6 +135,93 @@ export interface FiltroIncidencias extends FiltroPeriodo {
   idZona: number | null;
   idNivelGravedad: number | null;
   idTipoEvento: number | null;
+  /** Estado de atención **actual** del caso (RF-10). */
+  estado: CodigoEstado | null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Gestión del caso (RF-10)
+
+/** Códigos de la tabla fija `estado_atencion` (enum `EstadoAtencion` del backend), en el orden del flujo. */
+export type CodigoEstado = "REGISTRADA" | "EN_ATENCION" | "RESUELTA" | "CERRADA";
+
+/** Estado de atención de un caso (`EstadoAtencionResponse`). */
+export interface EstadoAtencion {
+  codigo: CodigoEstado;
+  nombre: string;
+  orden: number;
+  /** `true` en REGISTRADA y EN_ATENCION. */
+  pendiente: boolean;
+}
+
+/** Resultado de una resolución (`ATENDIDA`, `FALSA_ALARMA`, `DUPLICADA`, `DERIVADA`). */
+export interface ResultadoResolucion {
+  codigo: string;
+  nombre: string;
+}
+
+/** Transición permitida desde el estado actual para quien consulta. */
+export interface AccionCaso {
+  estadoNuevo: EstadoAtencion;
+  /** `true` si devuelve a EN_ATENCION un caso resuelto o cerrado: el comentario es el motivo. */
+  esReapertura: boolean;
+  /** `true` solo al resolver. */
+  requiereResultado: boolean;
+  resultados: ResultadoResolucion[];
+}
+
+/** Un cambio del historial de estados (sin DNI de quien lo hizo). */
+export interface CambioEstado {
+  fechaHora: string;
+  usuario: { idUsuario: number; nombreCompleto: string };
+  /** `null` en el registro inicial. */
+  estadoAnterior: EstadoAtencion | null;
+  estadoNuevo: EstadoAtencion;
+  /** `null` en el registro inicial. */
+  comentario: string | null;
+  resultado: ResultadoResolucion | null;
+}
+
+/** Detalle del caso (`GET /api/incidencias/{id}` y respuesta de `POST /api/incidencias/{id}/estados`). */
+export interface DetalleCaso {
+  incidencia: IncidenciaHistorial;
+  estadoAtencion: EstadoAtencion;
+  /** Vacía para el Vigilante (no cambia estados). */
+  accionesPermitidas: AccionCaso[];
+  /** Del registro inicial al último cambio. */
+  historialEstados: CambioEstado[];
+}
+
+/** Cuerpo de `POST /api/incidencias/{id}/estados`; `resultado` solo al pasar a RESUELTA. */
+export interface TransicionEstadoRequest {
+  estadoNuevo: CodigoEstado;
+  comentario: string;
+  resultado?: string;
+}
+
+/** Pendientes de un tramo de antigüedad. */
+export interface TramoAntiguedad {
+  tramo: "MENOS_24H" | "DE_1_A_3_DIAS" | "DE_3_A_7_DIAS" | "MAS_7_DIAS";
+  etiqueta: string;
+  total: number;
+}
+
+/** Indicadores de gestión (`GET /api/dashboard/gestion`); los tiempos en horas, `null` sin datos. */
+export interface GestionKpis {
+  desde: string;
+  hasta: string;
+  pendientesAhora: number;
+  registradasSinAtender: number;
+  enAtencion: number;
+  resueltasSinCerrar: number;
+  cerradasEnPeriodo: number;
+  reaperturasEnPeriodo: number;
+  medianaHorasPrimeraAtencion: number | null;
+  medianaHorasResolucion: number | null;
+  promedioHorasResolucion: number | null;
+  /** Proporción de 0 a 1. */
+  tasaReapertura: number | null;
+  antiguedadPendientes: TramoAntiguedad[];
 }
 
 /** Filtros de la consulta de auditoría. */
@@ -243,6 +330,8 @@ export interface IncidenciaHistorial {
   tipoEvento: TipoEvento;
   nivelGravedad: NivelGravedad;
   usuario: Registrador;
+  /** Estado actual del caso (RF-10). */
+  estadoAtencion: EstadoAtencion;
 }
 
 /** Fila de "Mis incidencias" (`GET /api/incidencias/mias`): una incidencia propia, sin repetir quién la registró. */
@@ -254,8 +343,10 @@ export interface MiIncidencia {
   zona: Zona;
   tipoEvento: TipoEvento;
   nivelGravedad: NivelGravedad;
-  /** Hasta cuándo puede corregirla su autor; por ahora siempre `null` (la edición aún no existe). */
+  /** Hasta cuándo puede corregirla su autor; `null` si el plazo venció o el caso ya no está en REGISTRADA. */
   editableHasta: string | null;
+  /** Estado actual del caso (RF-10). */
+  estadoAtencion: EstadoAtencion;
 }
 
 export interface AccionAuditoria {

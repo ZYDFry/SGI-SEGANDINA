@@ -2,6 +2,7 @@ import Tarjeta from "@/components/Tarjeta";
 import {
   ETIQUETAS_PERMISO,
   MATRIZ_PERMISOS,
+  PERMISOS_USADOS,
   ROLES_MATRIZ,
   type AccionPermiso,
   type Celda,
@@ -15,7 +16,8 @@ const ESTILOS: Record<Permiso, string> = {
   planificado: "border border-dashed border-blue-400 bg-blue-50 text-blue-800",
 };
 
-const ORDEN_LEYENDA: Permiso[] = ["si", "condicion", "no", "planificado"];
+// Solo los permisos que usa alguna fila: "Planificado" vuelve a la leyenda si una función se anuncia antes de existir.
+const ORDEN_LEYENDA: Permiso[] = (["si", "condicion", "no", "planificado"] as const).filter((p) => PERMISOS_USADOS.has(p));
 
 const DESCRIPCION_LEYENDA: Record<Permiso, string> = {
   si: "Puede hacerlo.",

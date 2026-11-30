@@ -5,11 +5,13 @@ import { Fragment, useCallback, useState } from "react";
 import Alerta from "@/components/Alerta";
 import DetalleIncidencia, { InsigniaGravedad } from "@/components/DetalleIncidencia";
 import EstadoDatos from "@/components/EstadoDatos";
+import InsigniaEstadoCaso from "@/components/InsigniaEstadoCaso";
+import LineaTiempoCaso from "@/components/LineaTiempoCaso";
 import Modal from "@/components/Modal";
 import Paginacion from "@/components/Paginacion";
 import SelectorPeriodo, { PERIODO_INICIAL } from "@/components/SelectorPeriodo";
 import { formatearCuenta, formatearFechaHora } from "@/lib/fechas";
-import { buscarMisIncidencias } from "@/lib/servicios";
+import { buscarMisIncidencias, obtenerDetalleCaso } from "@/lib/servicios";
 import type { FiltroPeriodo, IncidenciaResponse, MiIncidencia } from "@/lib/tipos";
 import { useConsulta } from "@/lib/useConsulta";
 import { useCuentaRegresiva } from "@/lib/useCuentaRegresiva";
@@ -17,8 +19,9 @@ import FormularioIncidencia from "../nueva/FormularioIncidencia";
 
 /**
  * "Mis incidencias": las que registró el usuario de la sesión, de la más reciente a la más antigua, con selector
- * de periodo y paginación en el servidor. Mobile-First: tarjetas en el celular y tabla desde `sm`; cada
- * incidencia despliega su descripción con "Ver detalle". Mientras dura el plazo de corrección (`editableHasta`)
+ * de periodo y paginación en el servidor. Mobile-First: tarjetas en el celular y tabla desde `sm`, con el estado actual
+ * del caso (RF-10); cada incidencia despliega con "Ver detalle" su descripción y el historial de estados (solo
+ * lectura). Mientras dura el plazo de corrección (`editableHasta`)
  * muestra "Corregir (quedan mm:ss)", que abre el formulario del registro en un modal.
  */
 export default function MisIncidencias() {
@@ -193,7 +196,10 @@ function ListaTarjetas({ filas, abierta, onAlternar, onCorregir }: PropsLista) {
               <p className="text-sm text-slate-600">{fila.zona.nombreZona}</p>
               <p className="text-xs text-slate-500">{formatearFechaHora(fila.fechaHora)}</p>
             </div>
-            <InsigniaGravedad nivel={fila.nivelGravedad} />
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <InsigniaGravedad nivel={fila.nivelGravedad} />
+              <InsigniaEstadoCaso estado={fila.estadoAtencion} />
+            </div>
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
             <BotonDetalle fila={fila} abierta={abierta} onAlternar={onAlternar} prefijo="tarjeta-detalle" />
@@ -202,6 +208,7 @@ function ListaTarjetas({ filas, abierta, onAlternar, onCorregir }: PropsLista) {
           {abierta === fila.idIncidencia && (
             <div id={`tarjeta-detalle-${fila.idIncidencia}`} className="mt-2 rounded-lg bg-slate-50 p-3 text-sm">
               <DetalleIncidencia {...fila} />
+              <SeguimientoCaso idIncidencia={fila.idIncidencia} />
             </div>
           )}
         </li>
@@ -221,6 +228,7 @@ function TablaMisIncidencias({ filas, abierta, onAlternar, onCorregir }: PropsLi
             <th scope="col" className="py-2 pr-3 font-semibold">Zona</th>
             <th scope="col" className="py-2 pr-3 font-semibold">Tipo</th>
             <th scope="col" className="py-2 pr-3 font-semibold">Gravedad</th>
+            <th scope="col" className="py-2 pr-3 font-semibold">Estado</th>
             <th scope="col" className="py-2 font-semibold">
               <span className="sr-only">Acciones</span>
             </th>
@@ -236,6 +244,9 @@ function TablaMisIncidencias({ filas, abierta, onAlternar, onCorregir }: PropsLi
                 <td className="py-2 pr-3">
                   <InsigniaGravedad nivel={fila.nivelGravedad} />
                 </td>
+                <td className="py-2 pr-3">
+                  <InsigniaEstadoCaso estado={fila.estadoAtencion} />
+                </td>
                 <td className="py-2 text-right">
                   <div className="flex justify-end gap-4">
                     <BotonCorregir fila={fila} onCorregir={onCorregir} />
@@ -245,8 +256,9 @@ function TablaMisIncidencias({ filas, abierta, onAlternar, onCorregir }: PropsLi
               </tr>
               {abierta === fila.idIncidencia && (
                 <tr id={`fila-detalle-${fila.idIncidencia}`} className="border-b border-slate-100 bg-slate-50">
-                  <td colSpan={5} className="px-3 py-3">
+                  <td colSpan={6} className="px-3 py-3">
                     <DetalleIncidencia {...fila} />
+                    <SeguimientoCaso idIncidencia={fila.idIncidencia} />
                   </td>
                 </tr>
               )}
@@ -254,6 +266,23 @@ function TablaMisIncidencias({ filas, abierta, onAlternar, onCorregir }: PropsLi
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/**
+ * Historial de estados de una incidencia propia, de solo lectura: se consulta al desplegar "Ver detalle"
+ * (`GET /api/incidencias/{id}`). El Vigilante no recibe acciones; quien atiende el caso es el Supervisor o el
+ * Administrador.
+ */
+function SeguimientoCaso({ idIncidencia }: { idIncidencia: number }) {
+  const consulta = useConsulta(useCallback(() => obtenerDetalleCaso(idIncidencia), [idIncidencia]));
+  return (
+    <div className="mt-3 border-t border-slate-200 pt-3">
+      <h3 className="mb-2 text-sm font-semibold text-slate-700">Seguimiento del caso</h3>
+      <EstadoDatos cargando={consulta.cargando} error={consulta.error} vacio={false} onReintentar={consulta.recargar}>
+        {consulta.datos && <LineaTiempoCaso cambios={consulta.datos.historialEstados} />}
+      </EstadoDatos>
     </div>
   );
 }

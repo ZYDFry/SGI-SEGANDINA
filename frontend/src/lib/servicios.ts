@@ -12,6 +12,9 @@ import type {
   CargaZona,
   Conteo,
   DespliegueZona,
+  DetalleCaso,
+  GestionKpis,
+  TransicionEstadoRequest,
   FiltroAuditoria,
   FiltroUsuarios,
   FiltroZonas,
@@ -140,7 +143,44 @@ export function parametrosIncidencias(filtro: FiltroIncidencias): Parametros {
   if (filtro.idZona !== null) params.idZona = filtro.idZona;
   if (filtro.idNivelGravedad !== null) params.idNivelGravedad = filtro.idNivelGravedad;
   if (filtro.idTipoEvento !== null) params.idTipoEvento = filtro.idTipoEvento;
+  if (filtro.estado) params.estado = filtro.estado;
   return params;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Gestión del caso (RF-10)
+
+/**
+ * Detalle del caso: el hecho, su estado actual, las acciones que el usuario puede hacer y el historial de estados.
+ * El Vigilante solo obtiene las que registró (404 para las demás) y nunca recibe acciones.
+ */
+export async function obtenerDetalleCaso(idIncidencia: number): Promise<DetalleCaso> {
+  const { data } = await api.get<DetalleCaso>(`/api/incidencias/${idIncidencia}`);
+  return data;
+}
+
+/**
+ * Cambia el estado del caso (Administrador y Supervisor). El usuario lo toma el backend del token y el estado
+ * anterior es el actual.
+ *
+ * @param idIncidencia caso a cambiar
+ * @param transicion   estado nuevo, comentario (o motivo de la reapertura) y, solo al resolver, el resultado
+ * @return el detalle ya actualizado, igual que `obtenerDetalleCaso`
+ */
+export async function cambiarEstadoCaso(idIncidencia: number, transicion: TransicionEstadoRequest): Promise<DetalleCaso> {
+  const { data } = await api.post<DetalleCaso>(`/api/incidencias/${idIncidencia}/estados`, transicion);
+  return data;
+}
+
+/**
+ * Indicadores de la gestión del caso para el dashboard. Se envían periodo, zona, gravedad y tipo, pero no el estado:
+ * el backend lo ignora (la sección ya es el desglose por estado) y así no se repite la consulta al cambiarlo.
+ */
+export async function obtenerGestion(filtro: FiltroIncidencias): Promise<GestionKpis> {
+  const { data } = await api.get<GestionKpis>("/api/dashboard/gestion", {
+    params: parametrosIncidencias({ ...filtro, estado: null }),
+  });
+  return data;
 }
 
 export async function buscarIncidencias(

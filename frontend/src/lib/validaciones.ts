@@ -1,7 +1,8 @@
 /**
  * Reglas y mensajes de validación de los formularios. Los límites son los de los DTO del backend
  * (`LoginRequest`, `CambioContrasenaRequest`, `IncidenciaRequest`, `UsuarioCrearRequest`, `UsuarioActualizarRequest`,
- * `RestablecerContrasenaRequest`, `ZonaRequest`, `TipoEventoRequest`, `NivelGravedadRequest`, `AuditoriaFiltro`), de
+ * `RestablecerContrasenaRequest`, `ZonaRequest`, `TipoEventoRequest`, `NivelGravedadRequest`, `AuditoriaFiltro`,
+ * `AsignacionTemporalRequest`, `TransicionEstadoRequest`), de
  * las reglas de sus servicios y del rango de fechas (`RangoFechas`); si cambian allá, se cambian aquí. Solo funciones puras: el estado de los avisos vive en
  * `useValidacion`.
  */
@@ -38,6 +39,9 @@ export const ROL_VIGILANTE = "Vigilante";
 export const COBERTURA_MAX_DIAS = 31;
 export const MOTIVO_MIN = 10;
 export const MOTIVO_MAX = 300;
+// Cambio de estado del caso (TransicionEstadoRequest e IncidenciaService)
+export const COMENTARIO_MIN = 10;
+export const COMENTARIO_MAX = 1000;
 
 export const MENSAJES = {
   obligatorio: "Este campo es obligatorio",
@@ -68,6 +72,10 @@ export const MENSAJES = {
   coberturaExcesiva: `La cobertura no puede durar más de ${COBERTURA_MAX_DIAS} días`,
   motivoCorto: `Debe tener al menos ${MOTIVO_MIN} caracteres`,
   zonaCubierta: "Elige la zona que cubrirá",
+  // Cambio de estado del caso: los textos del backend bajo `comentario` y `resultado`
+  comentarioCorto: `El comentario debe tener al menos ${COMENTARIO_MIN} caracteres`,
+  motivoReaperturaCorto: `El motivo de la reapertura debe tener al menos ${COMENTARIO_MIN} caracteres`,
+  resultadoObligatorio: "Es obligatorio al pasar a Resuelta",
 } as const;
 
 /** Ayuda fija bajo el DNI de login y personal. */
@@ -507,5 +515,39 @@ export function validarCobertura(campos: CamposCobertura, ahora: number = Date.n
     desde,
     hasta,
     motivo: errorMotivo,
+  });
+}
+
+/** Campos del modal de cambio de estado (RF-10). */
+export interface CamposTransicion {
+  comentario: string;
+  /** Código del resultado; `null` si no se eligió. */
+  resultado: string | null;
+}
+
+export type CampoTransicion = keyof CamposTransicion;
+
+/**
+ * Cambio de estado del caso (`POST /api/incidencias/{id}/estados`), con las reglas de `TransicionEstadoRequest` e
+ * `IncidenciaService`: comentario obligatorio, de 10 caracteres sin contar los espacios de los extremos (al reabrir,
+ * "el motivo de la reapertura") y de hasta 1000 contando todo, como `@Size`; resultado obligatorio solo al resolver.
+ *
+ * @param campos valores del formulario
+ * @param accion si es una reapertura y si pide resultado (de `accionesPermitidas`)
+ */
+export function validarTransicion(
+  campos: CamposTransicion,
+  accion: { esReapertura: boolean; requiereResultado: boolean },
+): Errores<CampoTransicion> {
+  const texto = campos.comentario.trim();
+  let comentario: string | null = null;
+  if (!texto) comentario = MENSAJES.obligatorio;
+  else if (campos.comentario.length > COMENTARIO_MAX) comentario = MENSAJES.maximo(COMENTARIO_MAX);
+  else if (texto.length < COMENTARIO_MIN)
+    comentario = accion.esReapertura ? MENSAJES.motivoReaperturaCorto : MENSAJES.comentarioCorto;
+
+  return sinNulos({
+    comentario,
+    resultado: accion.requiereResultado && !campos.resultado ? MENSAJES.resultadoObligatorio : null,
   });
 }

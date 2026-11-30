@@ -120,12 +120,16 @@ export function gruposDe(opciones: OpcionMenu[]): { titulo: GrupoMenu; opciones:
  * marque "Catálogos" y `/historial/auditoria` marque "Auditoría" y no "Historial".
  *
  * Las pantallas que no están en el menú se marcan con la opción de la que dependen: `/despliegue/7` (una zona,
- * a la que se llega desde el dashboard) marca "Dashboard".
+ * a la que se llega desde el dashboard) marca "Dashboard"; `/incidencias/7` (el detalle de un caso) marca "Historial"
+ * si el rol lo tiene y, si no, "Mis incidencias".
  *
  * @return el `href` de la opción activa, o `null` si ninguna coincide
  */
 export function opcionActiva(ruta: string, opciones: OpcionMenu[]): string | null {
-  const base = ruta === "/despliegue" || ruta.startsWith("/despliegue/") ? "/dashboard" : ruta;
+  let base = ruta === "/despliegue" || ruta.startsWith("/despliegue/") ? "/dashboard" : ruta;
+  if (/^\/incidencias\/\d+$/.test(ruta)) {
+    base = opciones.some((o) => o.href === "/historial") ? "/historial" : RUTA_MIS_INCIDENCIAS;
+  }
   let mejor: string | null = null;
   for (const { href } of opciones) {
     const coincide = base === href || base.startsWith(`${href}/`);

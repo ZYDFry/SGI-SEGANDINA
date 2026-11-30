@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { Fragment, useCallback, useState } from "react";
 import Alerta from "@/components/Alerta";
 import Boton from "@/components/Boton";
+import ChipsFiltros from "@/components/ChipsFiltros";
 import DetalleIncidencia, { InsigniaGravedad } from "@/components/DetalleIncidencia";
 import EstadoDatos from "@/components/EstadoDatos";
 import FiltrosIncidencia from "@/components/FiltrosIncidencia";
+import InsigniaEstadoCaso from "@/components/InsigniaEstadoCaso";
 import Paginacion from "@/components/Paginacion";
 import { errorDeApi } from "@/lib/api";
 import { formatearFechaHora } from "@/lib/fechas";
@@ -21,9 +24,10 @@ type EstadoExportacion =
   | { tipo: "error"; mensaje: string };
 
 /**
- * Historial de incidencias: filtros (periodo, zona, gravedad, tipo) guardados en la URL, tabla paginada en el
- * servidor con detalle por fila y exportación a Excel o PDF con los mismos filtros vigentes. Un enlace con
- * `?periodo=&idZona=…` (por ejemplo, "Ver en historial" del dashboard) abre el historial ya filtrado.
+ * Historial de incidencias: filtros (periodo, zona, gravedad, tipo y estado actual) guardados en la URL, chips de los
+ * filtros activos, tabla paginada en el servidor con el estado del caso, detalle por fila y "Abrir caso" (su
+ * seguimiento), y exportación a Excel o PDF con los mismos filtros vigentes. Un enlace con `?periodo=&idZona=…`
+ * (por ejemplo, "Ver en historial" del dashboard) abre el historial ya filtrado.
  */
 export default function HistorialIncidencias() {
   const { filtro, consulta: claveFiltro, aplicar } = useFiltroUrl();
@@ -79,7 +83,10 @@ export default function HistorialIncidencias() {
             </Boton>
           </div>
         </div>
-        <FiltrosIncidencia valor={filtro} onCambio={cambiarFiltro} catalogos={catalogos} />
+        <FiltrosIncidencia valor={filtro} onCambio={cambiarFiltro} catalogos={catalogos} sinQuitar />
+        <div data-testid="barra-filtros" className="mt-3 border-t border-slate-100 pt-3">
+          <ChipsFiltros filtro={filtro} catalogos={catalogos.datos} onCambio={cambiarFiltro} />
+        </div>
         {exportacion.tipo === "listo" && (
           <div className="mt-3">
             <Alerta tipo="exito">Se descargó {exportacion.nombre} con los filtros vigentes.</Alerta>
@@ -131,13 +138,14 @@ interface PropsTabla {
 function TablaIncidencias({ filas, abierta, onAlternar }: PropsTabla) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] text-left text-sm">
+      <table className="w-full min-w-[820px] text-left text-sm">
         <thead className="border-b border-slate-200 text-slate-500">
           <tr>
             <th scope="col" className="py-2 pr-3 font-semibold">Fecha</th>
             <th scope="col" className="py-2 pr-3 font-semibold">Zona</th>
             <th scope="col" className="py-2 pr-3 font-semibold">Tipo</th>
             <th scope="col" className="py-2 pr-3 font-semibold">Gravedad</th>
+            <th scope="col" className="py-2 pr-3 font-semibold">Estado</th>
             <th scope="col" className="py-2 pr-3 font-semibold">Usuario</th>
             <th scope="col" className="py-2 font-semibold">
               <span className="sr-only">Detalle</span>
@@ -157,11 +165,21 @@ function TablaIncidencias({ filas, abierta, onAlternar }: PropsTabla) {
                   <td className="py-2 pr-3">
                     <InsigniaGravedad nivel={fila.nivelGravedad} />
                   </td>
+                  <td className="py-2 pr-3">
+                    <InsigniaEstadoCaso estado={fila.estadoAtencion} />
+                  </td>
                   <td className="py-2 pr-3 text-slate-800">
                     {fila.usuario.nombreCompleto}
                     <span className="block text-xs text-slate-500">DNI {fila.usuario.dni}</span>
                   </td>
                   <td className="py-2 text-right">
+                    <div className="flex justify-end gap-4">
+                    <Link
+                      href={`/incidencias/${fila.idIncidencia}`}
+                      className="whitespace-nowrap text-sm font-semibold text-blue-900 underline"
+                    >
+                      Abrir caso
+                    </Link>
                     <button
                       type="button"
                       aria-expanded={expandida}
@@ -171,11 +189,12 @@ function TablaIncidencias({ filas, abierta, onAlternar }: PropsTabla) {
                     >
                       {expandida ? "Ocultar" : "Ver detalle"}
                     </button>
+                    </div>
                   </td>
                 </tr>
                 {expandida && (
                   <tr id={idDetalle} className="border-b border-slate-100 bg-slate-50">
-                    <td colSpan={6} className="px-3 py-3">
+                    <td colSpan={7} className="px-3 py-3">
                       <DetalleIncidencia {...fila} />
                     </td>
                   </tr>

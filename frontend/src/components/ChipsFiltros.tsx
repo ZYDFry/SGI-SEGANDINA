@@ -1,10 +1,11 @@
 "use client";
 
 import { PERIODOS } from "@/components/SelectorPeriodo";
+import { datosEstado } from "@/lib/estadosCaso";
 import { formatearDia } from "@/lib/fechas";
-import { DIMENSIONES, FILTRO_INICIAL, sinFiltro, type ClaveDimension } from "@/lib/filtrosUrl";
+import { DIMENSIONES, FILTRO_INICIAL, sinEstado, sinFiltro, type ClaveDimension } from "@/lib/filtrosUrl";
 import type { Catalogos } from "@/lib/servicios";
-import type { FiltroIncidencias } from "@/lib/tipos";
+import type { CodigoEstado, FiltroIncidencias } from "@/lib/tipos";
 
 interface Props {
   filtro: FiltroIncidencias;
@@ -39,6 +40,11 @@ export function textoFiltro(clave: ClaveDimension, id: number, catalogos: Catalo
   return `${etiqueta}: ${nombreDe(clave, id, catalogos) ?? `n.° ${id}`}`;
 }
 
+/** Texto del filtro de estado actual, como aparece en su chip y en los avisos: "Estado actual: En atención". */
+export function textoEstado(estado: CodigoEstado): string {
+  return `Estado actual: ${datosEstado(estado).nombre}`;
+}
+
 /**
  * Barra de filtros activos: un chip con "×" por cada filtro y "Quitar filtros" para volver a los últimos 30 días sin
  * filtros. El periodo solo aparece si no es el de defecto. Sin filtros muestra "Mostrando todo". Cada cambio se
@@ -62,6 +68,9 @@ export default function ChipsFiltros({ filtro, catalogos, onCambio }: Props) {
     const id = filtro[clave];
     if (id === null) continue;
     chips.push({ id: clave, texto: textoFiltro(clave, id, catalogos), quitar: () => onCambio(sinFiltro(filtro, clave)) });
+  }
+  if (filtro.estado) {
+    chips.push({ id: "estado", texto: textoEstado(filtro.estado), quitar: () => onCambio(sinEstado(filtro)) });
   }
 
   const resumen = chips.length ? `Filtros activos: ${chips.map((c) => c.texto).join(", ")}` : "Mostrando todo";

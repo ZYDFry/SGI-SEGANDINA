@@ -1,6 +1,7 @@
 "use client";
 
 import SelectorPeriodo from "@/components/SelectorPeriodo";
+import { ESTADOS_CASO, datosEstado, esCodigoEstado } from "@/lib/estadosCaso";
 import { FILTRO_INICIAL } from "@/lib/filtrosUrl";
 import type { Catalogos } from "@/lib/servicios";
 import type { FiltroIncidencias, FiltroPeriodo } from "@/lib/tipos";
@@ -21,8 +22,9 @@ interface Props {
 }
 
 /**
- * Filtros del historial, la exportación y el dashboard: periodo, zona, gravedad y tipo de evento. Las listas salen
- * de los catálogos para filtros (activos e inactivos); cada cambio se aplica al momento.
+ * Filtros del historial, la exportación y el dashboard: periodo, zona, gravedad, tipo de evento y estado actual del
+ * caso (RF-10). Las listas salen de los catálogos para filtros (activos e inactivos); los estados son fijos. Cada
+ * cambio se aplica al momento. Con un estado elegido se advierte que cuenta el estado de hoy, no el del periodo.
  */
 export default function FiltrosIncidencia({ valor, onCambio, catalogos, sinQuitar = false }: Props) {
   const deshabilitado = catalogos.cargando || !!catalogos.error;
@@ -38,7 +40,8 @@ export default function FiltrosIncidencia({ valor, onCambio, catalogos, sinQuita
       : [...opciones, { valor: id, etiqueta: `${prefijo} n.° ${id}` }];
   }
 
-  const hayFiltros = valor.idZona !== null || valor.idNivelGravedad !== null || valor.idTipoEvento !== null;
+  const hayFiltros =
+    valor.idZona !== null || valor.idNivelGravedad !== null || valor.idTipoEvento !== null || valor.estado !== null;
 
   return (
     <div className="space-y-3">
@@ -88,16 +91,35 @@ export default function FiltrosIncidencia({ valor, onCambio, catalogos, sinQuita
           deshabilitado={deshabilitado}
           onCambio={(idTipoEvento) => onCambio({ ...valor, idTipoEvento })}
         />
+        <div className="w-full sm:w-52">
+          <label htmlFor="filtro-estado" className="mb-1 block text-sm font-semibold text-slate-700">
+            Estado actual
+          </label>
+          <select
+            id="filtro-estado"
+            value={valor.estado ?? ""}
+            onChange={(e) => onCambio({ ...valor, estado: esCodigoEstado(e.target.value) ? e.target.value : null })}
+            className={CLASE_SELECT}
+          >
+            <option value="">Todos los estados</option>
+            {ESTADOS_CASO.map((e) => (
+              <option key={e.codigo} value={e.codigo}>
+                {e.nombre}
+              </option>
+            ))}
+          </select>
+        </div>
         {hayFiltros && !sinQuitar && (
           <button
             type="button"
-            onClick={() => onCambio({ ...valor, idZona: null, idNivelGravedad: null, idTipoEvento: null })}
+            onClick={() => onCambio({ ...valor, idZona: null, idNivelGravedad: null, idTipoEvento: null, estado: null })}
             className="py-2 text-sm font-semibold text-blue-900 underline"
           >
             Quitar filtros
           </button>
         )}
       </div>
+      {valor.estado && <AdvertenciaEstado estado={valor.estado} />}
       {catalogos.error && (
         <p role="alert" className="text-sm text-red-600">
           No se pudieron cargar las zonas, tipos y niveles: {catalogos.error.mensaje}{" "}
@@ -107,6 +129,22 @@ export default function FiltrosIncidencia({ valor, onCambio, catalogos, sinQuita
         </p>
       )}
     </div>
+  );
+}
+
+const CLASE_SELECT =
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-900 focus:ring-4 focus:ring-blue-900/20 disabled:bg-slate-100";
+
+/**
+ * Advertencia del filtro de estado: cuenta el estado que el caso tiene hoy, no el que tenía en el periodo, así que
+ * los números pueden cambiar a medida que se gestionan los casos.
+ */
+export function AdvertenciaEstado({ estado }: { estado: NonNullable<FiltroIncidencias["estado"]> }) {
+  return (
+    <p data-testid="advertencia-estado" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+      Solo incidencias que hoy están {datosEstado(estado).enFrase}. Cuenta el estado actual del caso, no el que tenía
+      en el periodo.
+    </p>
   );
 }
 
@@ -131,7 +169,7 @@ function Seleccion({ id, etiqueta, todos, valor, opciones, deshabilitado, onCamb
         value={valor ?? ""}
         disabled={deshabilitado}
         onChange={(e) => onCambio(e.target.value === "" ? null : Number(e.target.value))}
-        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-900 focus:ring-4 focus:ring-blue-900/20 disabled:bg-slate-100"
+        className={CLASE_SELECT}
       >
         <option value="">{todos}</option>
         {opciones.map((o) => (

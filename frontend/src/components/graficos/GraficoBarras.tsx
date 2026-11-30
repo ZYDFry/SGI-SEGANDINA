@@ -14,13 +14,15 @@ interface Props {
   onElegir?: (id: number) => void;
   /** Clic en un espacio vacío del gráfico (junto a las barras o entre ellas): quita el filtro de este gráfico. */
   onQuitar?: () => void;
+  /** Encabezado de la primera columna de la tabla accesible (por defecto "Zona"). */
+  categoria?: string;
 }
 
 /**
  * Barras horizontales (incidencias por zona), de mayor a menor como las devuelve la API. El clic en una barra la elige;
  * el clic en el espacio en blanco a su derecha llama a `onQuitar`.
  */
-export default function GraficoBarras({ titulo, datos, seleccionado = null, onElegir, onQuitar }: Props) {
+export default function GraficoBarras({ titulo, datos, seleccionado = null, onElegir, onQuitar, categoria = "Zona" }: Props) {
   // Alto según la cantidad de barras para que los nombres de zona se lean completos.
   const alto = Math.max(220, datos.length * 34 + 40);
   const elegido = seleccionado !== null ? datos.find((d) => d.id === seleccionado) : undefined;
@@ -75,7 +77,7 @@ export default function GraficoBarras({ titulo, datos, seleccionado = null, onEl
       </div>
       <TablaAccesible
         titulo={titulo}
-        columnas={["Zona", "Incidencias"]}
+        columnas={[categoria, "Incidencias"]}
         filas={datos.map((d) => ({ id: d.id, etiqueta: d.nombre, valor: d.total }))}
         seleccionado={seleccionado}
         onElegir={onElegir}
