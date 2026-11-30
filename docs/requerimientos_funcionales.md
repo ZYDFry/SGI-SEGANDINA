@@ -27,9 +27,9 @@ puede crear, editar ni desactivar usuarios. El Vigilante usa el formulario móvi
 
 El Administrador ve la misma información, más detallada por módulo y acción, en la pantalla "Roles y permisos"
 (`/roles-permisos`): una matriz de solo lectura con las condiciones que aplica el backend (zona asignada del
-Vigilante, plazo de corrección, solo Vigilantes activos al reasignar) y las funciones cuya pantalla aún no está
-construida (gestión de casos: su API ya existe, ver RF-10) marcadas como "Planificado". No cambia la seguridad: la API sigue aplicando estos permisos en
-cada petición.
+Vigilante, plazo de corrección, solo Vigilantes activos al reasignar, transiciones permitidas del caso). Una función
+anunciada cuya pantalla aún no existiera se marcaría "Planificado"; hoy no hay ninguna. No cambia la seguridad: la API
+sigue aplicando estos permisos en cada petición.
 
 ---
 
@@ -234,7 +234,8 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
 - **Reglas:** orden por `fecha_hora` descendente (a igual fecha, por id descendente, para que la paginación sea estable); paginación en servidor.
 - **Respuesta:** página con `contenido`, `pagina`, `tamano`, `totalElementos` y `totalPaginas`. Cada fila trae `idIncidencia`, `fechaHora`, `fechaRegistro`, `descripcion`, `zona`, `tipoEvento`, `nivelGravedad`, `usuario` (`idUsuario`, `dni`, `nombreCompleto`; nunca la contraseña) y `estadoAtencion` (`codigo`, `nombre`, `orden`, `pendiente`; RF-10).
 - **Detalle del caso:** `GET /api/incidencias/{id}` devuelve el hecho, el estado actual y el historial de estados (ver RF-10).
-- **Columnas en pantalla:** Fecha, Zona, Tipo, Gravedad, Usuario (y descripción en el detalle).
+- **Columnas en pantalla:** Fecha, Zona, Tipo, Gravedad, Estado (estado actual del caso, RF-10) y Usuario (y
+  descripción en el detalle); cada fila tiene "Abrir caso", que lleva al detalle del caso (`/incidencias/{id}`).
 - **Criterios de aceptación:** sin filtros muestra los últimos 30 días; con filtros solo lo que cumple todos; los filtros vigentes son los que usa la exportación (RF-06).
 - **Filtros en la URL:** la pantalla lee y escribe los filtros comunes en la dirección (`/historial?periodo=ULTIMOS_7_DIAS&idZona=3`), con los mismos nombres que los query params de la API. Un enlace compartido o el botón "Ver en historial" del dashboard abren el historial con esos filtros; los valores no válidos se ignoran.
 
@@ -252,8 +253,9 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
   `fecha_registro` más el plazo de corrección, en hora de Lima; `null` si el plazo ya venció o si el caso ya no está en
   REGISTRADA; ver "Corrección por el autor" en RF-03) y `estadoAtencion` (RF-10). No trae `usuario`, porque siempre es
   el propio.
-- **Pantalla:** `/incidencias/mias`, Mobile-First: tarjetas en el celular y tabla (Fecha, Zona, Tipo, Gravedad)
-  desde 640 px, selector de periodo, paginación y "Ver detalle" con la descripción. Se llega desde "Mis incidencias"
+- **Pantalla:** `/incidencias/mias`, Mobile-First: tarjetas en el celular y tabla (Fecha, Zona, Tipo, Gravedad,
+  Estado) desde 640 px, selector de periodo, paginación y "Ver detalle" con la descripción y el historial de estados
+  del caso (solo lectura, RF-10). Se llega desde "Mis incidencias"
   en el menú (y en la barra inferior del Vigilante) y desde "Ver mis incidencias" en la confirmación del registro.
 - **Criterios de aceptación:** una incidencia recién registrada aparece primera en "Mis incidencias"; ninguna
   incidencia de otro usuario aparece; el Supervisor recibe 403.
@@ -569,6 +571,24 @@ El historial, el dashboard y los reportes reciben los mismos query params, todos
 - **Efectos en otros requerimientos:** la corrección por el autor (RF-03) solo procede en REGISTRADA; el historial y
   "Mis incidencias" (RF-04) muestran el estado actual; el dashboard (RF-05) suma los indicadores de gestión; los
   reportes (RF-06) agregan el estado y, en Excel, la resolución vigente; la auditoría (RF-08) registra cada cambio.
+- **Pantallas:**
+  - Detalle del caso `/incidencias/{id}` (los tres roles; el Vigilante solo las suyas): el hecho, el estado actual,
+    la línea de tiempo del historial de estados (quién, cuándo, de qué estado a cuál, comentario o motivo y
+    resultado) y, para el Supervisor y el Administrador, un botón por cada acción de `accionesPermitidas`: "Atender"
+    (REGISTRADA → EN_ATENCION), "Resolver" (EN_ATENCION → RESUELTA), "Cerrar" (RESUELTA → CERRADA) y "Reabrir"
+    (RESUELTA o CERRADA → EN_ATENCION). Cada una abre un modal con el comentario (al reabrir, "Motivo de la
+    reapertura") y, al resolver, el resultado.
+  - Validaciones del modal, iguales a las del backend y debajo de cada campo: comentario obligatorio, de al menos 10
+    caracteres sin contar los espacios de los extremos ("El comentario debe tener al menos 10 caracteres" / "El motivo
+    de la reapertura debe tener al menos 10 caracteres") y de hasta 1000 ("No debe superar los 1000 caracteres");
+    resultado obligatorio al resolver ("Es obligatorio al pasar a Resuelta"). Se envía el comentario recortado y el
+    resultado solo al resolver.
+  - Insignia del estado (texto y color propio, distinto de la gravedad) en el historial, en "Mis incidencias" y en
+    el detalle.
+  - Filtro "Estado actual" en el historial (y su exportación) y en el dashboard, con chip y la advertencia "Solo
+    incidencias que hoy están …"; se guarda en la URL (`estado=`) y lo conserva "Ver en historial".
+  - Dashboard: sección "Atención de casos", separada de "Lo que ocurrió", con los indicadores de
+    `/api/dashboard/gestion` y las barras de antigüedad de los pendientes; sus tarjetas de estado aplican el filtro.
 - **Criterios de aceptación:** las cinco transiciones permitidas responden 200 y quedan en el historial en orden con
   su autor, fecha y comentario; cualquier otra combinación responde 400 sin cambiar nada; sin comentario o sin
   resultado al resolver responde 400 con el campo; el Vigilante recibe 403 al cambiar estados y 404 al pedir el

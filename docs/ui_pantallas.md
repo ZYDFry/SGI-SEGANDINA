@@ -18,6 +18,7 @@ Nota: este archivo se basa en el "Prompt Maestro para Generación de UI" y el do
 | `/login` | Login | público | RF-01 |
 | `/incidencias/nueva` | Formulario de registro (Mobile-First) | Vigilante, Administrador | RF-03 |
 | `/incidencias/mias` | Mis incidencias: las registradas por el usuario de la sesión, con corrección durante 15 minutos (Mobile-First) | Vigilante, Administrador | RF-04, RF-03 |
+| `/incidencias/[id]` | Detalle del caso: el hecho, su estado, el historial de estados y las acciones (se llega desde el historial) | Administrador, Supervisor (cualquiera); Vigilante (solo las suyas, sin acciones) | RF-10 |
 | `/dashboard` | Dashboard gerencial (Desktop) | Administrador, Supervisor | RF-05, RF-07 |
 | `/despliegue/[idZona]` | Despliegue de una zona: personal, carga, reasignación y coberturas temporales (se llega desde el dashboard) | Administrador, Supervisor | RF-07, RF-02 |
 | `/historial` | Historial de incidencias con filtros y exportación | Administrador, Supervisor | RF-04, RF-06 |
@@ -88,11 +89,36 @@ Tras el login: Vigilante a `/incidencias/nueva`; Administrador y Supervisor a `/
   de la incidencia; el Vigilante ve la zona fija; la fecha registrada se conserva salvo "Cambiar fecha y hora". Botones
   "Cancelar" y "Guardar corrección"; los rechazos del backend (por ejemplo, plazo vencido) se muestran dentro del
   modal. Al guardar se cierra y aparece "Incidencia N.° … corregida".
+- Estado del caso (RF-10): cada tarjeta muestra, bajo la gravedad, la insignia del estado actual (Registrada, En
+  atención, Resuelta o Cerrada) y la tabla tiene la columna "Estado". "Ver detalle" agrega "Seguimiento del caso": la
+  línea de tiempo del historial de estados, de solo lectura.
+
+### 2.2 Detalle del caso (`/incidencias/[id]`, RF-10)
+- Se llega con "Abrir caso" desde el historial; el Vigilante puede abrir solo las suyas (otra muestra "La incidencia
+  no existe"). El menú marca "Historial" (o "Mis incidencias" para el Vigilante). "← Volver" regresa a la pantalla
+  anterior con sus filtros.
+- Encabezado "Caso N.° …" con la insignia del estado actual; datos del hecho (fecha y hora, zona, tipo, gravedad,
+  registrado por) y la descripción.
+- "Acciones" (solo Administrador y Supervisor): un botón por transición permitida desde el estado actual, según la
+  API: "Atender" (Registrada → En atención), "Resolver" (En atención → Resuelta), "Cerrar" (Resuelta → Cerrada) y
+  "Reabrir" (Resuelta o Cerrada → En atención).
+- Cada botón abre un modal "<Acción> caso N.° …" con el subtítulo "De <estado> a <estado>": "Comentario" (al reabrir,
+  "Motivo de la reapertura") de 10 a 1000 caracteres con contador y, al resolver, "Resultado" con botones (Atendida,
+  Falsa alarma, Duplicada, Derivada). Los avisos van debajo de cada campo con los textos del backend ("Este campo es
+  obligatorio", "El comentario debe tener al menos 10 caracteres", "Es obligatorio al pasar a Resuelta"). Si otro
+  usuario cambió el caso entre medio, el rechazo aparece arriba con "Actualizar caso". Al guardar se cierra y aparece
+  "Caso pasado a <estado>.".
+- "Historial de estados": línea de tiempo del registro inicial al último cambio, con la insignia del estado nuevo,
+  "De … a …" (o "Reabierta: de … a …"), fecha y hora, quién lo hizo, el resultado y el comentario o motivo.
+- Insignias de estado con texto y colores propios, distintos de los de gravedad: Registrada celeste, En atención
+  violeta, Resuelta turquesa y Cerrada gris.
 
 ### 3. Dashboard gerencial (Desktop)
 - Barra lateral de navegación con íconos y grupos (en tablet y móvil se abre con el botón "Menú").
 - Barra de filtros global: selector de periodo común (Hoy, 7 días, 30 días, Mes actual, Año actual y Personalizado
-  con dos calendarios) y listas de zona, gravedad y tipo de evento. Afecta a los KPI, las barras, el anillo, la
+  con dos calendarios) y listas de zona, gravedad, tipo de evento y "Estado actual" (RF-10). Con un estado elegido
+  aparece la advertencia "Solo incidencias que hoy están …: cuenta el estado actual del caso, no el que tenía en el
+  periodo". Afecta a los KPI, las barras, el anillo, la
   serie y la tabla de carga por zona; la tarjeta "Vigilantes desplegados" no usa filtros. Las listas incluyen las
   zonas, tipos y niveles inactivos al final, marcados "(inactiva)" o "(inactivo)" (lo mismo en el historial).
 - Debajo del título, la indicación "Haz clic en un gráfico para filtrar. Quita los filtros con × o con Quitar
@@ -105,6 +131,7 @@ Tras el login: Vigilante a `/incidencias/nueva`; Administrador y Supervisor a `/
 - Tarjetas KPI arriba: incidencias de hoy, del periodo (con "▲ n % vs. periodo anterior" en rojo o "▼ n %" en
   verde; el periodo anterior y su total aparecen al pasar el puntero), vigilantes desplegados (enlace a la zona
   filtrada o a la tabla de carga) y una por nivel de gravedad con su color.
+- Los KPI y gráficos de volumen van bajo el título "Lo que ocurrió" (cuántas incidencias hubo, en cualquier estado).
 - Gráfico de barras (incidencias por zona), anillo (por tipo de evento) y serie por tiempo (línea o barras, por día,
   semana o mes); tabla "Despliegue y carga por zona" (Zona · Vigilantes activos · Incidencias · Inc. por
   vigilante), ordenable con un clic en cada encabezado, con las zonas sin vigilantes en rojo y cada zona como enlace
@@ -114,12 +141,19 @@ Tras el login: Vigilante a `/incidencias/nueva`; Administrador y Supervisor a `/
   elegida resaltada y las demás atenuadas; la tarjeta elegida queda con borde. Con el teclado, cada gráfico tiene
   debajo una tabla con un botón "Filtrar por …" por fila que se hace visible al recibir el foco.
 - Aviso en el encabezado de cada gráfico filtrado por otro (barras, anillo y serie): "Filtrado por Zona: … · Ver
-  todo", uno por filtro; "Ver todo" quita ese filtro.
+  todo", uno por filtro (también "Estado actual: …"); "Ver todo" quita ese filtro.
+- Sección "Atención de casos" (RF-10), entre la serie y la tabla de carga, con los datos de `/api/dashboard/gestion`:
+  tarjetas "Pendientes ahora" (de cualquier fecha), "Registradas sin atender", "En atención" y "Resueltas sin cerrar"
+  (las tres últimas, con el color de su estado, aplican o quitan el filtro "Estado actual" al hacer clic); del periodo,
+  "Cerradas en el periodo", "Reaperturas en el periodo" (con la tasa de reapertura), "Hasta la primera atención" y
+  "Hasta la resolución" (medianas) y "Resolución promedio", en horas o, desde 48 h, en días; y las barras "Antigüedad
+  de los pendientes" (Menos de 24 h, 1 a 3 días, 3 a 7 días, Más de 7 días). La sección no usa el filtro de estado y
+  lo avisa cuando hay uno.
 - Formas de quitar un filtro: "×" de su chip, "Quitar filtros" (todos), "Ver todo" del aviso, otro clic en la misma
   barra, sector o tarjeta, clic en un espacio vacío del gráfico (a la derecha de una barra, o el centro y las
   esquinas del anillo), Escape con el foco en el dashboard (todos; no actúa dentro de campos ni selectores) y
   "Atrás" del navegador.
-- Los filtros viven en la URL (`?periodo=&desde=&hasta=&idZona=&idTipoEvento=&idNivelGravedad=`): un enlace copiado
+- Los filtros viven en la URL (`?periodo=&desde=&hasta=&idZona=&idTipoEvento=&idNivelGravedad=&estado=`): un enlace copiado
   abre el panel con los mismos filtros y "Atrás" deshace el último cambio. Un valor no válido se ignora.
 - Estados de carga y error en cada gráfico; refresco automático cada 60 s.
 
@@ -147,8 +181,10 @@ Tras el login: Vigilante a `/incidencias/nueva`; Administrador y Supervisor a `/
   historial", que abre el historial filtrado por la zona y el periodo.
 
 ### 4. Historial de incidencias y auditoría
-- Tabla con columnas: Fecha, Zona, Tipo, Gravedad, Usuario.
-- Filtros arriba: periodo, zona, gravedad y tipo de evento; descripción en el detalle de cada fila; paginación.
+- Tabla con columnas: Fecha, Zona, Tipo, Gravedad, Estado (insignia del estado actual del caso) y Usuario. En cada
+  fila, "Abrir caso" (lleva al detalle del caso) y "Ver detalle" (descripción).
+- Filtros arriba: periodo, zona, gravedad, tipo de evento y estado actual (con la misma advertencia del dashboard);
+  debajo, la barra de chips de los filtros activos con "×" y "Quitar filtros"; paginación.
   Los filtros se leen y se escriben en la URL con los mismos parámetros que el dashboard, así "Ver en historial" y
   los enlaces compartidos abren el historial ya filtrado; al cambiar un filtro se vuelve a la primera página.
 - Botones "Exportar Excel" y "Exportar PDF" que usan los filtros vigentes.
@@ -174,10 +210,11 @@ Tras el login: Vigilante a `/incidencias/nueva`; Administrador y Supervisor a `/
 - Opción "Roles y permisos" del grupo Administración del menú (después de Catálogos). Solo lectura: no cambia ningún
   permiso y no llama a la API; describe las reglas que la API aplica en cada petición.
 - Encabezado con el aviso "Solo informativo" y una leyenda de cuatro estados, cada uno con texto además del color:
-  **Sí** (verde), **Con condición** (ámbar, con la condición debajo), **No** (gris: la API responde 403) y
-  **Planificado** (azul con borde punteado: la función aún no existe).
+  **Sí** (verde), **Con condición** (ámbar, con la condición debajo) y **No** (gris: la API responde 403). La leyenda
+  solo muestra los estados que usa alguna fila; **Planificado** (azul con borde punteado) se reserva para una función
+  anunciada que aún no existe, y hoy ninguna fila lo usa.
 - Una tarjeta por módulo: Registrar incidencias (registrar y corregir la propia), Mis incidencias, Historial,
-  Dashboard y despliegue, Reportes, Gestión de casos (Planificado), Reasignar zonas, Usuarios, Contraseñas (propia y
+  Dashboard y despliegue, Reportes, Gestión de casos (ver el detalle, cambiar el estado y ver los indicadores), Reasignar zonas, Usuarios, Contraseñas (propia y
   de otro usuario), Catálogos (gestionar, leer activos, leer con inactivos) y Auditoría.
 - Desde 640 px, cada tarjeta es una tabla con las columnas Acción, Administrador, Supervisor y Vigilante; bajo cada
   acción, en texto pequeño, la ruta de la API que la cubre. En el celular, cada acción es un bloque con los tres

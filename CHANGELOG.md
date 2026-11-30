@@ -12,6 +12,58 @@ Formato de cada entrada:
 - Pendientes o problemas conocidos
 ```
 
+## [2026-11-29] RF-10 — cierre de la gestión de casos
+- Qué se hizo:
+  - Se cierra la gestión del caso (RF-10: estados REGISTRADA → EN_ATENCION → RESUELTA → CERRADA, reapertura con
+    motivo, filtro "Estado actual", KPI de gestión y pantallas) y las coberturas temporales de vigilantes (base 1.4).
+  - Plan de pruebas al día: la migración v1.3 figura como ejecutada; CP-135 a CP-147 con su resultado real (JUnit,
+    Newman de lectura del 29/11 15:40 y Playwright); CP-140 pasa de "Bloqueado" a "Pendiente" (su paso 2 ya se puede
+    hacer) y CP-140 y CP-143 traen el SQL que falta ejecutar; alcance, cronograma y "Fuera de alcance" actualizados
+    (la reclasificación de gravedad queda fuera, pospuesta a v1.1).
+  - README y tabla de fases: gestión del caso y coberturas en "Hecho"; siguiente paso, el despliegue (Fase 9).
+- Archivos clave: `docs/plan_pruebas_integrales.md`, `README.md`, `CHANGELOG.md`.
+- Cómo probarlo: `cd backend && .\mvnw.cmd -q verify` (421 de 421 tests); `cd frontend && npm run lint && npm run build`.
+- Pendientes de ejecución (no bloquean el cierre, pero deben quedar antes del despliegue):
+  - `pruebas\ejecutar-todo.cmd` con las variables `E2E_*` (recrea las sesiones de Playwright y corre todo); regenera
+    `CP-164_atencion_de_casos.png`.
+  - `cd pruebas && npm run newman:temporal` (CP-148 a CP-153; deja 1 cobertura cancelada y 2 filas de auditoría).
+  - Las transiciones de CP-135, CP-144 y CP-146 contra Supabase: hoy solo están en `--completo`, que edita y desactiva
+    datos y no se corre contra la única base. Se prueban a mano con una incidencia de prueba (Atender → Resolver →
+    Cerrar → Reabrir y revisar la auditoría) o con un modo acotado de Newman que falta crear.
+  - CP-140 y CP-143, paso 2: consultas en el SQL Editor de Supabase (detalladas en el plan de pruebas).
+  - Push y merge de `feature/gestion-casos` a `develop`.
+
+## [2026-11-29] RF-10 — pantallas de la gestión del caso
+- Qué se hizo:
+  - Detalle del caso `/incidencias/[id]` (los tres roles; el Vigilante solo las suyas y sin acciones): el hecho, el
+    estado actual, la línea de tiempo del historial de estados y los botones de las acciones permitidas ("Atender",
+    "Resolver", "Cerrar", "Reabrir"), cada uno con un modal de comentario (o motivo de la reapertura) y, al resolver,
+    resultado. Validaciones iguales a las del backend en `validaciones.ts` (`validarTransicion`).
+  - Insignia del estado (colores distintos de la gravedad) en el historial (columna Estado y "Abrir caso"), en "Mis
+    incidencias" (tarjetas y tabla; "Ver detalle" muestra el seguimiento del caso) y en el detalle.
+  - Filtro "Estado actual" en el historial, la exportación y el dashboard: en la URL (`estado=`), con chip, advertencia
+    "Solo incidencias que hoy están …" y conservado en "Ver en historial". El historial suma la barra de chips.
+  - Dashboard: títulos "Lo que ocurrió" y "Atención de casos"; la nueva sección muestra los indicadores de
+    `/api/dashboard/gestion`, tarjetas de estado que aplican el filtro y barras de antigüedad de los pendientes.
+  - "Roles y permisos": la gestión de casos ya no figura como "Planificado" (detalle, cambio de estado e indicadores).
+  - Pruebas: CP-145 y CP-147 ejecutados; casos nuevos CP-163 (filtro de estado) y CP-164 (sección de atención). Las
+    simulaciones de `dashboard-filtros` y `mis-incidencias` incluyen ahora `estadoAtencion`, como la API.
+- Archivos clave: `frontend/src/app/(privado)/incidencias/[id]/` (`DetalleCaso.tsx`, `CambiarEstadoCaso.tsx`),
+  `frontend/src/lib/estadosCaso.ts`, `frontend/src/components/InsigniaEstadoCaso.tsx`, `LineaTiempoCaso.tsx`,
+  `FiltrosIncidencia.tsx`, `ChipsFiltros.tsx`, `PanelDashboard.tsx`, `HistorialIncidencias.tsx`, `MisIncidencias.tsx`,
+  `lib/validaciones.ts`, `lib/permisos.ts`, `frontend/e2e/gestion-casos.spec.ts`, `pruebas/casos.mjs`.
+- Cómo probarlo: `cd frontend && npm run lint && npm run build` (sin errores) y
+  `npx playwright test e2e/gestion-casos.spec.ts` (8 pruebas con la API simulada, no escriben en la base). Resultado el
+  29/11: `gestion-casos`, `roles-permisos`, `mis-incidencias` y `dashboard-filtros` aprobados (23 pruebas).
+- Pendientes: repetir la corrida completa de Playwright con las variables `E2E_*` (el resto de los specs no se
+  ejecutó tras este cambio) y regenerar la captura `CP-164_atencion_de_casos.png`, tomada antes de acortar los textos
+  de las tarjetas de tiempo; Newman `--completo` y `--temporal`; prueba manual de las transiciones con una incidencia
+  de prueba.
+- Pospuesto a v1.1 (después de la puesta en producción): la reclasificación de gravedad por el Supervisor conservando
+  la original. Cuando se haga, la migración se llamará `v1.5_reclasificacion.sql` (la v1.4 ya existe), habrá que
+  recrear `v_incidencia_analitica` y definir si el selector "Gravedad: reportada | revisada" alcanza también al
+  historial y a los reportes.
+
 ## [2026-11-29] RF-02, RF-03 y RF-07 — resultados de las pruebas de las coberturas
 - Qué se hizo:
   - Se ejecutaron en Supabase las migraciones v1.3 y v1.4 y la corrida `pruebas\ejecutar-todo.cmd` (solo lectura):

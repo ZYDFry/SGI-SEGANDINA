@@ -1801,3 +1801,60 @@ vuelve sola a su zona asignada, sin procesos programados. Su `id_zona` y sus inc
   Vigilante de prueba en otra zona, prueba el cruce, `/yo`, el registro en su zona asignada (400), el despliegue y la
   auditoría, y la cancela.
 - `cd frontend && npx playwright test e2e/cobertura.spec.ts` (CP-161 y CP-162, con la API simulada; no escriben).
+
+## RF-10 — pantallas de la gestión del caso
+
+El frontend muestra el estado de atención de cada incidencia (insignia con texto y color propio) en el historial, en
+"Mis incidencias" y en el nuevo detalle del caso (`/incidencias/[id]`), donde el Supervisor y el Administrador atienden,
+resuelven, cierran o reabren el caso con un modal validado como el backend. Suma el filtro "Estado actual" (historial,
+exportación y dashboard, guardado en la URL) y la sección "Atención de casos" del dashboard. No cambia el backend: usa
+`GET /api/incidencias/{id}`, `POST /api/incidencias/{id}/estados`, el parámetro `estado` y `GET /api/dashboard/gestion`.
+
+### Archivos nuevos y funciones públicas (`frontend/src/`)
+
+| Archivo | Responsabilidad | Funciones y componentes públicos |
+|---|---|---|
+| `lib/estadosCaso.ts` | Los cuatro estados fijos (espejo del enum `EstadoAtencion`), con nombre, frase para la advertencia y colores distintos de la gravedad. | `ESTADOS_CASO`; `esCodigoEstado(valor)` → `boolean` (valida el `estado` de la URL); `datosEstado(codigo)` → nombre y colores; `etiquetaAccion(accion)` → "Atender", "Resolver", "Cerrar" o "Reabrir" (EN_ATENCION con `esReapertura`). |
+| `components/InsigniaEstadoCaso.tsx` | Insignia del estado con su nombre (`data-estado` con el código). | `InsigniaEstadoCaso({ estado })`. |
+| `components/LineaTiempoCaso.tsx` | Línea de tiempo de solo lectura del historial de estados: estado nuevo, "De … a …" (o "Reabierta: de … a …" / "Registro inicial"), fecha, autor, resultado y comentario o motivo. | `LineaTiempoCaso({ cambios })`. |
+| `app/(privado)/incidencias/[id]/page.tsx` y `DetalleCaso.tsx` | Pantalla del caso para los tres roles (`RutaProtegida` con `ROLES_TODOS`): lee el id de la ruta, consulta el detalle, muestra el hecho, los botones de `accionesPermitidas` (vacía para el Vigilante) y la línea de tiempo; tras un cambio usa la respuesta del `POST` y muestra "Caso pasado a …". | `DetalleCaso()`. |
+| `app/(privado)/incidencias/[id]/CambiarEstadoCaso.tsx` | Modal de una acción: comentario (o motivo de la reapertura) con contador y, al resolver, resultado con `SelectorRapido`; `useValidacion` + `validarTransicion`; reparte los 400 del backend con `erroresDelServidor` y ofrece "Actualizar caso" si el estado cambió entre medio. | `CambiarEstadoCaso({ idIncidencia, estadoActual, accion, onGuardado, onCerrar, onActualizar })`. |
+
+### Archivos modificados
+
+| Archivo | Cambio |
+|---|---|
+| `lib/tipos.ts` | `CodigoEstado`, `EstadoAtencion`, `ResultadoResolucion`, `AccionCaso`, `CambioEstado`, `DetalleCaso`, `TransicionEstadoRequest`, `GestionKpis`, `TramoAntiguedad`; `estadoAtencion` en `IncidenciaHistorial` y `MiIncidencia`; `estado` en `FiltroIncidencias`. |
+| `lib/servicios.ts` | `parametrosIncidencias` envía `estado`. Nuevas `obtenerDetalleCaso(id)` → `DetalleCaso`; `cambiarEstadoCaso(id, transicion)` → `DetalleCaso` actualizado; `obtenerGestion(filtro)` → `GestionKpis` (envía el filtro sin `estado`, que el backend ignora). |
+| `lib/validaciones.ts` | `COMENTARIO_MIN` (10), `COMENTARIO_MAX` (1000), mensajes `comentarioCorto`, `motivoReaperturaCorto`, `resultadoObligatorio`; `validarTransicion(campos, { esReapertura, requiereResultado })` → errores por campo (mínimo sobre el texto recortado, máximo sobre el texto completo, como `@Size`). |
+| `lib/filtrosUrl.ts` | `FILTRO_INICIAL.estado = null`; `filtroDesdeUrl` lee `estado` (un valor desconocido se ignora); `sinEstado(filtro)`. |
+| `lib/roles.ts` | `opcionActiva`: `/incidencias/<n>` marca "Historial" o, si el rol no lo tiene, "Mis incidencias". |
+| `lib/permisos.ts`, `roles-permisos/MatrizPermisos.tsx` | "Gestión de casos" con tres filas reales (detalle, cambio de estado, indicadores) en lugar de "Planificado"; `PERMISOS_USADOS` deja en la leyenda solo los permisos que usa alguna fila. |
+| `components/FiltrosIncidencia.tsx` | Lista "Estado actual" y `AdvertenciaEstado` ("Solo incidencias que hoy están …"). |
+| `components/ChipsFiltros.tsx` | Chip "Estado actual: …"; `textoEstado(codigo)`. |
+| `components/graficos/GraficoBarras.tsx` | Prop opcional `categoria` (encabezado de la tabla accesible; por defecto "Zona"). |
+| `historial/HistorialIncidencias.tsx` | Columna Estado, enlace "Abrir caso" y barra de chips de los filtros activos. |
+| `incidencias/mias/MisIncidencias.tsx` | Insignia de estado en tarjetas y tabla; "Seguimiento del caso" (línea de tiempo) al desplegar "Ver detalle". |
+| `dashboard/PanelDashboard.tsx` | Títulos "Lo que ocurrió" y "Atención de casos" (`SeccionAtencionCasos`: KPI de gestión, tarjetas de estado que alternan el filtro, barras de antigüedad); avisos "Filtrado por Estado actual"; la consulta de gestión entra en el refresco y se memoiza sin el estado. |
+
+### Flujo: el Supervisor resuelve un caso
+
+1. En `/historial` pulsa "Abrir caso" → `/incidencias/9471`; `DetalleCaso` llama a `obtenerDetalleCaso(9471)` →
+   `GET /api/incidencias/9471` → `IncidenciaController` → `IncidenciaServiceImpl` → `IncidenciaDao` e `IncidenciaEstadoDao` → detalle con
+   `accionesPermitidas` según el rol del token.
+2. Pulsa "Resolver": `CambiarEstadoCaso` valida con `validarTransicion` (comentario de 10 a 1000 caracteres y resultado).
+3. Con datos válidos, `cambiarEstadoCaso(9471, { estadoNuevo: "RESUELTA", comentario, resultado })` →
+   `POST /api/incidencias/9471/estados` (`IncidenciaController` → `IncidenciaServiceImpl`); el backend toma el usuario de `jwt.getSubject()`, bloquea la incidencia, valida
+   la transición, inserta en `incidencia_estado` (un trigger copia el estado a `incidencia`) y audita
+   `CAMBIAR_ESTADO_INCIDENCIA`.
+4. La respuesta (el detalle actualizado) reemplaza al de la pantalla: insignia "Resuelta", acciones "Reabrir" y "Cerrar"
+   y la línea de tiempo con el cambio nuevo.
+
+### Cómo probar
+
+- `cd frontend && npm run lint && npm run build`.
+- `cd frontend && npx playwright test e2e/gestion-casos.spec.ts` (CP-145, CP-147, CP-163 y CP-164, con la API simulada;
+  no escriben en la base) y `e2e/roles-permisos.spec.ts` (CP-133).
+- A mano: como Supervisor, abrir un caso REGISTRADA del historial y pasarlo por Atender → Resolver → Cerrar → Reabrir;
+  filtrar por estado en el historial y el dashboard y exportar; como Vigilante, revisar "Mis incidencias". Esto escribe
+  en la base: usar una incidencia de prueba.

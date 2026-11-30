@@ -126,9 +126,10 @@ Tras iniciar sesión, el Vigilante entra a `/incidencias/nueva`; el Administrado
 | 6 | Exportación de reportes en Excel y PDF | Hecho |
 | 7 | Frontend base: login, rutas por rol y formulario de incidencias | Hecho |
 | 8 | Frontend: dashboard, historial, auditoría, personal y catálogos; plan de pruebas y evidencias | Hecho |
-| — | Gestión del caso (RF-10): estados, reapertura, filtros y KPI de gestión | Pendiente (30/11 – 4/12) |
+| — | Gestión del caso (RF-10): estados, reapertura, filtro "Estado actual", KPI de gestión y pantallas | Hecho (29/11) |
 | 9 | Despliegue en Vercel, Render o Railway y Supabase, con pruebas de humo en producción | Pendiente (5 – 8/12) |
-| — | Asignación temporal de vigilantes | Pendiente, después de la puesta en producción |
+| — | Asignación temporal de vigilantes (coberturas de otra zona por un periodo) | Hecho (29/11) |
+| — | Reclasificación de gravedad por el Supervisor, conservando la reportada | Pospuesta a v1.1 (después de producción) |
 
 La Fase 8 (cerrada el 29/11/2026) dejó todas las pantallas: dashboard con filtros globales, filtrado cruzado y
 comparación con el periodo anterior; pantalla de cada zona con la reasignación de vigilantes; historial con exportación
@@ -139,13 +140,26 @@ los casos CP-01 a CP-134 de lo construido y la ejecución automática con su rep
 CP-105) son una inestabilidad de las propias pruebas, registrada como DEF-02. Siguen en "Pendiente" los casos manuales
 indicados en el plan.
 
+La gestión del caso (RF-10, cerrada el 29/11/2026) agrega a cada incidencia el seguimiento REGISTRADA → EN_ATENCION →
+RESUELTA → CERRADA, con reapertura por motivo: el Supervisor y el Administrador atienden, resuelven (con resultado:
+atendida, falsa alarma, duplicada o derivada), cierran y reabren desde el detalle del caso (`/incidencias/{id}`), y
+cada cambio queda en un historial de solo inserción y en la auditoría. El historial, "Mis incidencias" y el detalle
+muestran el estado; el historial, la exportación y el dashboard filtran por "Estado actual"; el dashboard suma la
+sección "Atención de casos" (pendientes, tiempos de atención y resolución, reaperturas y antigüedad de los
+pendientes), separada del volumen de incidencias. Base de datos versión 1.3. En la misma rama se agregaron las
+coberturas temporales de vigilantes (base 1.4): un Vigilante cubre otra zona durante un periodo y vuelve solo a su
+zona asignada.
+
+Probado con JUnit, Newman de lectura contra Supabase y Playwright (CP-135 a CP-153 y CP-161 a CP-164). Quedan por
+ejecutar contra Supabase las transiciones de estado (a mano, con una incidencia de prueba), Newman `--temporal`, dos
+comprobaciones en SQL (CP-140 y CP-143) y una corrida completa de `pruebas\ejecutar-todo.cmd`.
+
 Lo que sigue, en este orden:
 
-1. **Gestión del caso (RF-10)**, del 30/11 al 4/12: estados REGISTRADA → EN_ATENCION → RESUELTA → CERRADA, reapertura
-   con motivo, gestión por Supervisor y Administrador, filtros y KPI de gestión. Sus casos (CP-135 a CP-147) ya están
-   diseñados en el plan.
-2. **Despliegue (Fase 9)**, del 5 al 7/12, y pruebas de humo en producción el 8/12 (CP-154 a CP-160).
-3. **Asignación temporal de vigilantes**, después de la puesta en producción (CP-148 a CP-153 diseñados).
+1. **Despliegue (Fase 9)**, del 5 al 7/12, y pruebas de humo en producción el 8/12 (CP-154 a CP-160). La base de
+   producción recibe `docs/modelo_datos.sql` si es nueva, o las migraciones v1.3 y v1.4 de `docs/migraciones/` si ya
+   existe.
+2. **Reclasificación de gravedad** (v1.1), después de la puesta en producción.
 
 ## Pruebas
 
