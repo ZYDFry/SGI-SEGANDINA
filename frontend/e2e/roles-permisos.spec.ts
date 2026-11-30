@@ -61,9 +61,12 @@ test.describe("Roles y permisos (Administrador)", () => {
     await expect(celda(page, "Reasignar zonas", "Mover un Vigilante", 2)).toHaveText("No");
     await expect(celda(page, "Mis incidencias", "Ver las incidencias", 2)).toHaveText("Sí");
     await expect(celda(page, "Auditoría", "Consultar", 1)).toHaveText("No");
-    for (const columna of [0, 1, 2]) {
-      await expect(celda(page, "Gestión de casos", "Seguimiento", columna)).toHaveText("Planificado");
-    }
+    // Gestión de casos (RF-10): ya existe, así que ninguna celda ni la leyenda dicen "Planificado"
+    await expect(celda(page, "Gestión de casos", "Ver el detalle", 0)).toHaveText("Sí");
+    await expect(celda(page, "Gestión de casos", "Ver el detalle", 2)).toContainText("Solo las que registró");
+    await expect(celda(page, "Gestión de casos", "Cambiar el estado", 1)).toContainText("Con condición");
+    await expect(celda(page, "Gestión de casos", "Cambiar el estado", 2)).toHaveText("No");
+    await expect(page.getByText("Planificado", { exact: true })).toHaveCount(0);
     await capturar(page, testInfo, "CP-133_matriz_roles", { paginaCompleta: true });
 
     // A 360 px: tarjetas por módulo, sin tabla ni desplazamiento horizontal

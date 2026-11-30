@@ -141,3 +141,11 @@ export function capturarAlFallar() {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 }
+
+/** Estados de atención (RF-10) tal como los devuelve la API, para las respuestas simuladas con `page.route`. */
+export const ESTADOS_SIMULADOS = {
+  REGISTRADA: { codigo: "REGISTRADA", nombre: "Registrada", orden: 1, pendiente: true },
+  EN_ATENCION: { codigo: "EN_ATENCION", nombre: "En atención", orden: 2, pendiente: true },
+  RESUELTA: { codigo: "RESUELTA", nombre: "Resuelta", orden: 3, pendiente: false },
+  CERRADA: { codigo: "CERRADA", nombre: "Cerrada", orden: 4, pendiente: false },
+} as const;

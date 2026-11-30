@@ -3,7 +3,7 @@
 // no dependen de lo que haya en la base y se puede comprobar qué filtros envía cada gráfico. No escribe en la base.
 
 import { expect, test, type Page, type Request } from "@playwright/test";
-import { capturar, capturarAlFallar, caso, esperarPantalla, usarSesion } from "./ayudas";
+import { ESTADOS_SIMULADOS, capturar, capturarAlFallar, caso, esperarPantalla, usarSesion } from "./ayudas";
 
 capturarAlFallar();
 
@@ -151,6 +151,24 @@ async function simularApi(page: Page): Promise<Request[]> {
             return { idZona: z.idZona, nombreZona: z.nombreZona, incidencias, vigilantesActivos: i + 1, incidenciasPorVigilante: incidencias / (i + 1) };
           }),
         });
+      case "/api/dashboard/gestion":
+        return ruta.fulfill({
+          json: {
+            desde: "2026-10-18",
+            hasta: "2026-11-16",
+            pendientesAhora: 0,
+            registradasSinAtender: 0,
+            enAtencion: 0,
+            resueltasSinCerrar: 0,
+            cerradasEnPeriodo: 0,
+            reaperturasEnPeriodo: 0,
+            medianaHorasPrimeraAtencion: null,
+            medianaHorasResolucion: null,
+            promedioHorasResolucion: null,
+            tasaReapertura: null,
+            antiguedadPendientes: [],
+          },
+        });
       case "/api/dashboard/despliegue":
         return ruta.fulfill({ json: ZONAS.map((z, i) => ({ idZona: z.idZona, nombreZona: z.nombreZona, vigilantesActivos: i + 1 })) });
       default:
@@ -178,6 +196,7 @@ async function simularApi(page: Page): Promise<Request[]> {
           tipoEvento: { ...TIPOS.find((t) => t.idTipoEvento === g.idTipoEvento)!, estadoActivo: true },
           nivelGravedad: { ...NIVELES.find((n) => n.idNivelGravedad === g.idNivelGravedad)!, estadoActivo: true },
           usuario: { idUsuario: 9900, dni: "00000000", nombreCompleto: "Vigilante Ficticio E2E" },
+          estadoAtencion: ESTADOS_SIMULADOS.REGISTRADA,
         }));
       return ruta.fulfill({
         json: { contenido, pagina: 0, tamano, totalElementos: total, totalPaginas: Math.max(1, Math.ceil(total / tamano)) },

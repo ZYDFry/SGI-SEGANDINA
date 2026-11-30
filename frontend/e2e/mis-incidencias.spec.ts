@@ -9,7 +9,15 @@
 // el backend (CP-129 a CP-131) y Newman.
 
 import { expect, test, type Page } from "@playwright/test";
-import { capturar, capturarAlFallar, caso, esperarPantalla, ocultarIndicadorNext, usarSesion } from "./ayudas";
+import {
+  ESTADOS_SIMULADOS,
+  capturar,
+  capturarAlFallar,
+  caso,
+  esperarPantalla,
+  ocultarIndicadorNext,
+  usarSesion,
+} from "./ayudas";
 
 capturarAlFallar();
 
@@ -161,6 +169,7 @@ async function simularCorreccion(page: Page): Promise<{ enviado: Record<string, 
     zona: ZONA,
     tipoEvento: TIPO,
     nivelGravedad: NIVEL,
+    estadoAtencion: ESTADOS_SIMULADOS.REGISTRADA,
   };
 
   await page.route("**/api/catalogos/zonas", (ruta) => ruta.fulfill({ json: [ZONA] }));
@@ -232,9 +241,30 @@ async function simular(page: Page, tipoElegido: () => string): Promise<URL[]> {
       zona: ZONA,
       tipoEvento: { idTipoEvento: enviado.idTipoEvento, nombreTipoEvento: tipoElegido(), estadoActivo: true },
       nivelGravedad: { idNivelGravedad: enviado.idNivelGravedad, nombreNivel: "Nivel de prueba", orden: 1, estadoActivo: true },
+      estadoAtencion: ESTADOS_SIMULADOS.REGISTRADA,
     };
     await ruta.fulfill({ status: 201, json: { ...registrada, idUsuario: 0 } });
   });
+  // "Ver detalle" carga el seguimiento del caso: solo el registro inicial
+  await page.route("**/api/incidencias/999128", (ruta) =>
+    ruta.fulfill({
+      json: {
+        incidencia: { ...registrada, usuario: { idUsuario: 0, dni: "00000000", nombreCompleto: "Usuario de prueba" } },
+        estadoAtencion: ESTADOS_SIMULADOS.REGISTRADA,
+        accionesPermitidas: [],
+        historialEstados: [
+          {
+            fechaHora: registrada?.fechaRegistro ?? new Date().toISOString(),
+            usuario: { idUsuario: 0, nombreCompleto: "Usuario de prueba" },
+            estadoAnterior: null,
+            estadoNuevo: ESTADOS_SIMULADOS.REGISTRADA,
+            comentario: null,
+            resultado: null,
+          },
+        ],
+      },
+    }),
+  );
   await page.route("**/api/incidencias/mias?**", async (ruta) => {
     consultas.push(new URL(ruta.request().url()));
     const contenido = registrada ? [{ ...registrada, editableHasta: null }] : [];
